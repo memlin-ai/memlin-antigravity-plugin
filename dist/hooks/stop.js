@@ -8944,7 +8944,6 @@ var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
-    init_constants();
     init_current_work();
     STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
@@ -9135,7 +9134,7 @@ function uncertainSessionContext(previous, hash3, ownerMessage, forceOverflow = 
     pending_overflow: overflow
   });
 }
-function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
+function applySessionContextProposal(previous, raw, ownerMessage, sourceHash, event) {
   previous = previous === null ? null : SessionContextSchema.parse(previous);
   const proposal = parseSessionContextSelection(raw, {
     previous,
@@ -9149,7 +9148,7 @@ function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
     const message = source === "current" ? ownerMessage : previous?.pending_messages?.[source];
     const hash3 = source === "current" ? sourceHash : previous?.pending_sources?.[source];
     if (!quote || !message?.includes(quote) || !hash3) throw new Error("owner quote not found");
-    return { quote, hash: hash3 };
+    return { quote, hash: hash3, message };
   };
   const freshTransition = proposal.action !== "retain" && (proposal.quote_source === void 0 || proposal.quote_source === "current");
   if (previous?.pending_overflow && !freshTransition) {
@@ -9171,15 +9170,35 @@ function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
     corrections = [];
     sources = [];
   }
+  const processedPending = (previous?.pending_messages?.length ?? 0) > 0 && !previous?.pending_overflow;
+  const turns = /* @__PURE__ */ new Map();
   for (const correction of proposal.corrections) {
     const { quote, source } = correctionSource(correction);
-    const { hash: hash3 } = verify(quote, source);
-    if (corrections.includes(quote)) continue;
-    corrections.push(quote);
-    sources.push(hash3);
+    const { hash: hash3, message } = verify(quote, source);
+    const turn = turns.get(source) ?? { hash: hash3, message, quotes: [] };
+    if (!turn.quotes.includes(quote)) turn.quotes.push(quote);
+    turns.set(source, turn);
+  }
+  for (const [source, { hash: hash3, message, quotes }] of turns) {
+    const pendingAt = previous?.pending_sources.indexOf(hash3) ?? -1;
+    const repeated = sources.includes(hash3);
+    const verifiedRepeat = repeated && event?.verifiedOwnerEvent === true && source === "current" && proposal.action === "retain" && hasConfirmedObjective(previous) && sources.some(
+      (sourceHash2, i) => sourceHash2 === hash3 && quotes.every((quote, j) => sources[i + j] === hash3 && corrections[i + j] === quote)
+    );
+    if (repeated && !verifiedRepeat || proposal.action === "retain" && hash3 === objectiveSource || pendingAt >= 0 && pendingAt !== source)
+      continue;
+    const text2 = message.trim();
+    const reasserted = !!objective && (hasConfirmedObjective(previous) || processedPending) && hash3 !== objectiveSource && (verifiedRepeat || pendingAt >= 0 || hash3 !== previous?.last_message) && !quotes.every((quote, i) => quote === corrections[corrections.length - quotes.length + i]) && quotes.join(" ") === text2 && !/[\r\n\u2028\u2029<>?？]|\[redacted\b|(?:^|\s)(?:assistant|system|user|developer|tool)\s*:/iu.test(
+      text2
+    ) && !redactSecretShapes(text2).changed;
+    if (repeated && !reasserted) continue;
+    for (const quote of quotes) {
+      if (!reasserted && corrections.includes(quote)) continue;
+      corrections.push(quote);
+      sources.push(hash3);
+    }
   }
   if (!sessionCorrectionsFit(corrections)) throw new SessionContextCapacityError();
-  const processedPending = (previous?.pending_messages?.length ?? 0) > 0 && !previous?.pending_overflow;
   return SessionContextSchema.parse({
     format: 1,
     objective,
@@ -26836,6 +26855,13 @@ var init_project_screen_inventory = __esm({
   }
 });
 
+// packages/shared/dist/capture-candidates.js
+var init_capture_candidates = __esm({
+  "packages/shared/dist/capture-candidates.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/index.js
 var init_dist = __esm({
   "packages/shared/dist/index.js"() {
@@ -26953,6 +26979,7 @@ var init_dist = __esm({
     init_native_workflow_task_connection();
     init_persona_evidence_files();
     init_project_screen_inventory();
+    init_capture_candidates();
   }
 });
 
@@ -27602,6 +27629,9 @@ var MemlinApiError = class extends Error {
   status;
   code;
 };
+function isAccessRefusal(error40) {
+  return error40 instanceof MemlinApiError && (error40.status === 401 || error40.status === 403);
+}
 function looksLikeHtml(text2) {
   const head = text2.slice(0, 512).trimStart().toLowerCase();
   return head.startsWith("<!doctype html") || head.startsWith("<html") || head.includes("<html") || head.startsWith("<") && /<\/(head|body|title|div|p)>/i.test(text2);
@@ -27636,6 +27666,7 @@ function statusOf(err) {
 function summarizeBackendFailure(err) {
   const message = err instanceof Error ? err.message : String(err ?? "");
   const status = statusOf(err);
+  if (status !== null && status >= 400 && status < 500) return null;
   if (ROUTING_PATTERN.test(message)) {
     const embedded = message.match(CLOUDFLARE_STATUS)?.[1];
     const code = embedded ?? (status !== null && status >= 500 ? String(status) : null);
@@ -28989,7 +29020,7 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     verification?.retainedFrom?.(offset2 + start);
     const records = buffer.subarray(start);
     const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
-    const raw = selectRecord ? selectedRecordTail(records, maxBytes, decoder, selectRecord, verification?.clipped) : decoder.decode(records);
+    const raw = selectRecord ? selectedRecordTail(records, offset2 + start, maxBytes, decoder, selectRecord, verification?.clipped) : decoder.decode(records);
     if (source && sessionId && await currentCaptureBoundary(sessionId) !== source.boundary || !await unchangedTranscript(handle, transcriptPath, stat)) {
       if (verification) throw new CaptureVerificationError();
       return "";
@@ -29009,7 +29040,7 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     });
   }
 }
-function selectedRecordTail(records, maxBytes, decoder, selectRecord, clipped) {
+function selectedRecordTail(records, byteOffset, maxBytes, decoder, selectRecord, clipped) {
   const kept = [];
   let keptBytes = 0;
   for (let end = records.length; end > 0; ) {
@@ -29017,7 +29048,7 @@ function selectedRecordTail(records, maxBytes, decoder, selectRecord, clipped) {
     const line = records.subarray(newline + 1, end);
     end = newline;
     if (!line.length) continue;
-    const text2 = selectRecord(decoder.decode(line));
+    const text2 = selectRecord(decoder.decode(line), byteOffset + newline + 1);
     if (!text2) continue;
     const bytes = Buffer.byteLength(text2) + 1;
     if (bytes > maxBytes) throw new Error("Capture record exceeds retained-message budget");
@@ -29066,7 +29097,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.79";
+  cachedAgentVersion = "0.1.80";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29996,6 +30027,7 @@ var MemlinApiClient = class {
     }
     if (terminal) return;
     if (opts.signal?.aborted) throw postError ?? opts.signal.reason;
+    if (isAccessRefusal(postError)) throw postError;
     if (postError instanceof MemlinApiError && (postError.status === 404 || postError.status === 405 || postError.status === 501)) {
       throw postError;
     }
@@ -30034,6 +30066,7 @@ var MemlinApiClient = class {
         }
         replayError = void 0;
       } catch (error40) {
+        if (isAccessRefusal(error40)) throw error40;
         replayError = error40;
         const retryable = !(error40 instanceof MemlinApiError) || error40.status === 408 || error40.status === 429 || error40.status >= 500;
         if (!retryable) {
@@ -30717,10 +30750,10 @@ import path16 from "node:path";
 // packages/plugin-core/dist/state.js
 import { constants as constants3, promises as fs9 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
 import path12 from "node:path";
 import os12 from "node:os";
 import crypto4 from "node:crypto";
+init_atomic_rename();
 var STATE_FILE = path12.join(os12.homedir(), ".config", "memlin", "state.json");
 function missing(error40) {
   return error40?.code === "ENOENT";
@@ -31006,6 +31039,7 @@ async function resolveProject(api, cwd, configProjectId) {
   const hasGitRemote = remotes.length > 0;
   let serverFailure;
   let lookupFailed = false;
+  let lookupDenied = false;
   try {
     const result = await api.resolveProject({
       // Primary remote (back-compat with the single-remote server path).
@@ -31027,6 +31061,7 @@ async function resolveProject(api, cwd, configProjectId) {
     }
   } catch (e) {
     lookupFailed = true;
+    lookupDenied = isAccessRefusal(e);
     serverFailure = summarizeBackendFailure(e) ?? void 0;
   }
   if (configProjectId) {
@@ -31039,7 +31074,8 @@ async function resolveProject(api, cwd, configProjectId) {
         reason: "config",
         hasGitRemote,
         server_failure: serverFailure,
-        ...lookupFailed ? { lookup_failed: true } : {}
+        ...lookupFailed ? { lookup_failed: true } : {},
+        ...lookupDenied ? { lookup_denied: true } : {}
       };
     }
   }
@@ -31681,7 +31717,7 @@ function restoreOwnerMessages(joined, lengths) {
 function validSource(value) {
   return value && ["transcript", "boundary", "sha256", "event"].every(
     (key) => typeof value[key] === "string" && /^[a-f0-9]{64}$/.test(value[key])
-  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
+  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0 && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
 }
 function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
@@ -31958,7 +31994,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       fresh: true
     };
   }
-  async confirm(version3, source, ids, followers = [], uncertain = false) {
+  async confirm(version3, source, ids, followers = [], uncertain = false, acknowledgeWrite) {
     if (!validVersion(version3) || !validSource(source))
       throw new Error("Invalid checkpoint input confirmation");
     const receiptId = await this.save(
@@ -31980,6 +32016,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
+    await acknowledgeWrite?.();
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
       await fs16.unlink(path20.join(this.directory, `${id}.input`)).catch((error40) => {
@@ -38618,6 +38655,7 @@ import path26 from "node:path";
 
 // packages/plugin-core/dist/continuity.js
 init_dist();
+init_dist();
 init_workspace_binding();
 
 // packages/plugin-core/dist/pending-bundle.js
@@ -39051,6 +39089,7 @@ async function readTranscriptTail(transcriptPath, maxBytes) {
 }
 async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscriptPath(transcriptPath), verification) {
   let capturedSource;
+  let latestOwner;
   let clipped = false;
   const cursor = isCursorTranscriptPath(transcriptPath);
   const raw = await readCaptureTranscriptTail(
@@ -39058,11 +39097,15 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     sessionId,
     MAX_LAST_EXCHANGE_BYTES,
     false,
-    (line) => {
+    (line, byteOffset) => {
       try {
         const row = JSON.parse(line);
         const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, !!verification);
         if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
+        if (verification && turn?.role === "user" && turn.ownerEvidence) {
+          if (!latestOwner) latestOwner = { start: byteOffset, id: turn.id ?? "", duplicate: false };
+          else if (turn.id && latestOwner.id === turn.id) latestOwner.duplicate = true;
+        }
         return turn ? JSON.stringify(turn) : null;
       } catch {
         if (verification && line.trim()) throw new CaptureVerificationError();
@@ -39151,7 +39194,10 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
   if (capturedSource)
     verification.captured({
       ...capturedSource,
-      event: checkpointFingerprint({ userIds, userTexts })
+      event: checkpointFingerprint({ userIds, userTexts }),
+      // A native ID is evidence only if we could check it for replay.
+      // Content-only transcripts rely on a new row past the verified prefix.
+      ...latestOwner && userIds.length === 1 && latestOwner.id === userIds[0] && !latestOwner.duplicate ? { ownerStart: latestOwner.id && clipped ? null : latestOwner.start } : {}
     });
   let messages = userTexts;
   for (let i = userTexts.length - 1; i >= 0; i--) {
@@ -39878,6 +39924,8 @@ async function writeSessionWorkingMemory(api, input) {
   }
   if (input.replayOnly && (!input.inputs || !input.verifiedInputIds?.length))
     throw new CheckpointRecoveryConflict();
+  if (input.confirmOnly && (!input.replayOnly || !input.journal || input.restart))
+    throw new CheckpointRecoveryConflict();
   const enqueued = input.inputs && !input.replayOnly ? await input.inputs.enqueue({
     source: input.source,
     userMessage: input.userMessage,
@@ -39890,6 +39938,10 @@ async function writeSessionWorkingMemory(api, input) {
     if (enqueued) verified.add(enqueued.id);
     if (queued.length !== verified.size || queued.some((item) => !verified.has(item.id)) || input.replayOnly && checkpointFingerprint(queued.at(-1)?.source) !== checkpointFingerprint(input.source))
       throw new CheckpointRecoveryConflict();
+  }
+  if (input.onInputRetained && input.verifiedInputIds && enqueued && queued.some((item) => item.id === enqueued.id)) {
+    signal.throwIfAborted();
+    input.onInputRetained();
   }
   const assertWritable = async () => {
     signal.throwIfAborted();
@@ -39929,6 +39981,8 @@ async function writeSessionWorkingMemory(api, input) {
       expected_metadata_sha256: document ? createHash6("sha256").update(canonicalJsonStringify(document.metadata)).digest("hex") : null
     }
   });
+  const outstanding = await input.journal?.pending() ?? [];
+  if (input.confirmOnly && outstanding.length !== 1) throw new CheckpointRecoveryConflict();
   let previous = await readCurrent();
   const writeChecked = async (request2) => {
     try {
@@ -39949,16 +40003,18 @@ async function writeSessionWorkingMemory(api, input) {
     request2.metadata?.custom?.session_context ?? null
   );
   let ownCommit;
+  const acknowledged = [];
   if (input.journal) {
-    for (const pending of await input.journal.pending()) {
+    for (const pending of outstanding) {
       signal.throwIfAborted();
       if (input.inputs && input.verifiedInputIds) {
         const prepared = pending.request.metadata?.custom;
         const ids2 = prepared?.checkpoint_input_ids;
-        if (!Array.isArray(ids2) || !ids2.length || ids2.some((id, i) => id !== queued[i]?.id) || prepared?.checkpoint_input_source !== void 0 && prepared.checkpoint_input_source !== JSON.stringify(queued[ids2.length - 1]?.source))
+        if (!Array.isArray(ids2) || !ids2.length || input.confirmOnly && ids2.length !== queued.length || ids2.some((id, i) => id !== queued[i]?.id) || prepared?.checkpoint_input_source !== void 0 && prepared.checkpoint_input_source !== JSON.stringify(queued[ids2.length - 1]?.source))
           throw new CheckpointRecoveryConflict();
       }
       if (!applied(pending.request)) {
+        if (input.confirmOnly) throw new CheckpointRecoveryConflict();
         if ((previous?.version_number ?? 0) !== pending.request.expected_version || (previous?.id ?? null) !== pending.request.document_id || fingerprint(previous) !== pending.before) {
           throw new CheckpointRecoveryConflict();
         }
@@ -39969,7 +40025,8 @@ async function writeSessionWorkingMemory(api, input) {
         if (!applied(pending.request)) throw new CheckpointRecoveryConflict();
       }
       ownCommit = pending.request;
-      await input.journal.acknowledge(pending.id);
+      if (input.inputs) acknowledged.push(pending.id);
+      else await input.journal.acknowledge(pending.id);
     }
   }
   const custom3 = previous?.metadata?.custom;
@@ -39983,19 +40040,30 @@ async function writeSessionWorkingMemory(api, input) {
         throw new CheckpointRecoveryConflict();
       await assertWritable();
       const remaining2 = queued.slice(alreadySaved.length);
+      const saved = ownCommit ? null : await input.inputs.latestReceipt();
       const followers = ownCommit ? remaining2.filter(
         (item) => (item.base?.documentId ?? null) === ownCommit.document_id && (item.base?.version ?? 0) === ownCommit.expected_version
-      ).map((item) => item.id) : [];
+      ).map((item) => item.id) : saved?.documentId === previous.id && saved.version === previous.version_number && checkpointFingerprint(saved.source) === checkpointFingerprint(source) ? saved.followers ?? [] : [];
       await input.inputs.confirm(
         { documentId: previous.id, version: previous.version_number },
         source,
         alreadySaved.map((item) => item.id),
         followers,
-        priorState?.uncertain
+        priorState?.uncertain,
+        async () => {
+          for (const id of acknowledged) await input.journal.acknowledge(id);
+        }
       );
+      if (input.confirmOnly) return {
+        status: "unchanged",
+        documentId: previous.id,
+        version: previous.version_number,
+        ...priorState?.uncertain ? { uncertain: true } : {}
+      };
       queued = remaining2;
     }
   }
+  if (input.confirmOnly) throw new CheckpointRecoveryConflict();
   const receipt = await input.inputs?.latestReceipt();
   if (input.inputs && previous && receipt?.documentId === previous.id && receipt.version === previous.version_number && receipt.source.event === input.source?.event && queued.every((item) => item.id === enqueued?.id)) {
     await input.inputs.confirm(
@@ -40047,6 +40115,7 @@ async function writeSessionWorkingMemory(api, input) {
   );
   const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
   const hashMessage = (text2) => createHash6("sha256").update(text2).digest("hex");
+  const distinctOwner = input.verifiedInputIds && !input.restart && queued.length === 1 && turns.length === 1 && first?.source.ownerStart != null && receipt && !receipt.uncertain && receipt.documentId === previous?.id && receipt.version === previous.version_number && first.base?.documentId === receipt.documentId && first.base.version === receipt.version && first.source.boundary === input.inputs?.identity.captureBoundary && first.source.boundary === receipt.source.boundary && first.source.transcript === receipt.source.transcript && first.source.ownerStart >= receipt.source.bytes && first.source.event !== receipt.source.event ? { verifiedOwnerEvent: true } : void 0;
   let cancelled = !input.restart && previous?.content.split("\n")[4] === "- task_state: cancelled" && !sessionContext?.objective;
   let afterClear = 0;
   for (const [i, turn] of turns.entries()) {
@@ -40071,6 +40140,14 @@ async function writeSessionWorkingMemory(api, input) {
       await input.inputs.defer(queued);
       remaining = [last];
       replacingQueue = true;
+    }
+  }
+  if (input.verifiedInputIds && !replacingQueue && sessionContext && !sessionContext.uncertain) {
+    for (const item of queued) {
+      if (item.source.ownerStart !== null) continue;
+      const source = hashMessage(item.userMessage);
+      if (sessionContext.correction_sources.includes(source) && sessionContext.correction_sources.at(-1) !== source)
+        throw new CheckpointProjectOnlyError("checkpoint_owner_ambiguous");
     }
   }
   let changedConstraint = false;
@@ -40107,7 +40184,8 @@ async function writeSessionWorkingMemory(api, input) {
           sessionContext,
           direct,
           turn,
-          hashMessage(turn)
+          hashMessage(turn),
+          distinctOwner
         );
       } catch (err) {
         if (err instanceof SessionContextCapacityError && applyWithWithdrawal(turn, direct, withdrawal))
@@ -40176,7 +40254,7 @@ async function writeSessionWorkingMemory(api, input) {
     const ownerMessage = substantive.length === 1 ? substantive[0] : segment.messages.join("\n\n");
     const messageHash = hashMessage(ownerMessage);
     const references = segment.messages.every(isReference);
-    if ((!cancelled || !references) && api.captureSessionContext && (index === 0 && recoverablePending || !references && sessionContext?.last_message !== messageHash)) {
+    if ((!cancelled || !references) && api.captureSessionContext && (index === 0 && recoverablePending || !references && (sessionContext?.last_message !== messageHash || distinctOwner && sessionContext.correction_sources.includes(messageHash) && sessionContext.correction_sources.at(-1) !== messageHash))) {
       if (index) await assertWritable();
       captureSignal.throwIfAborted();
       try {
@@ -40202,7 +40280,8 @@ async function writeSessionWorkingMemory(api, input) {
             sessionContext,
             proposal,
             ownerMessage,
-            messageHash
+            messageHash,
+            distinctOwner
           );
         } catch (failure) {
           if (!(failure instanceof SessionContextCapacityError) || segment.messages.length !== 1 || !applyWithWithdrawal(ownerMessage, proposal, segment.constraints[0]))
@@ -40342,16 +40421,21 @@ async function writeSessionWorkingMemory(api, input) {
   const result = await writeChecked(request);
   if (!result.document_id || previous && result.document_id !== previous.id || result.version_number !== request.expected_version + 1)
     throw new CheckpointRecoveryConflict();
-  if (operationId) await input.journal.acknowledge(operationId);
-  if (result.admission_status === "proposed") throw new ProtectedCheckpointError();
+  const acknowledgeWrite = operationId ? () => input.journal.acknowledge(operationId) : void 0;
+  if (result.admission_status === "proposed") {
+    await acknowledgeWrite?.();
+    throw new ProtectedCheckpointError();
+  }
   if (input.inputs)
     await input.inputs.confirm(
       { documentId: result.document_id, version: result.version_number },
       input.source,
       queued.map((item) => item.id),
       [],
-      sessionContext?.uncertain
+      sessionContext?.uncertain,
+      acknowledgeWrite
     );
+  else await acknowledgeWrite?.();
   return {
     status: "written",
     documentId: result.document_id,
@@ -40421,7 +40505,7 @@ function gapScope(host, sessionId, cwd, config2, routing) {
     route: routing?.confirmedRoute ? [routing.accountId, routing.projectId] : void 0
   };
 }
-async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
+async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, onInputRetained) {
   const transcriptSessionId = sessionIdFromTranscriptPath(payload.transcript_path);
   const sessionId = payload.session_id ?? transcriptSessionId ?? null;
   if (!sessionId) {
@@ -40518,8 +40602,25 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
     await recheck();
     if (nativeCursor && !acknowledge) {
       const digest2 = checkpointFingerprint(source);
-      if (pending.some((row) => checkpointFingerprint(row.source) === digest2))
-        return { status: "unconfirmed", reason: "checkpoint_failed" };
+      if (pending.some((row) => checkpointFingerprint(row.source) === digest2)) {
+        if (!(await journal.pending()).length || interrupted || !routing.confirmedRoute || routing.hazard !== "none") return { status: "unconfirmed", reason: "checkpoint_failed" };
+        const result2 = await writeSessionWorkingMemory(ctx.api, {
+          sessionId,
+          accountId: routing.accountId,
+          projectId: routing.projectId,
+          userMessage: exchange.user_message,
+          agentMessage: exchange.agent_message,
+          journal,
+          inputs,
+          source,
+          signal,
+          assertWritable: recheck,
+          verifiedInputIds: pending.map((item) => item.id),
+          replayOnly: true,
+          confirmOnly: true
+        });
+        return result2.uncertain ? { status: "unconfirmed", reason: "checkpoint_context_capacity" } : { status: "confirmed", reason: result2.status };
+      }
       if (!pending.length && receipt && checkpointFingerprint(receipt.source) === digest2)
         return receipt.uncertain ? { status: "unconfirmed", reason: "checkpoint_context_capacity" } : { status: "skipped", reason: "duplicate_checkpoint" };
     }
@@ -40602,6 +40703,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       signal,
       verifiedInputIds: pending.map((item) => item.id),
       assertWritable: recheck,
+      onInputRetained,
       inputs,
       source
     });
@@ -40678,6 +40780,12 @@ async function runCaptureHandler(payload, opts, cursorEnd) {
           checkpointOnly: cursorEnd ? "cursor_session_end" : gate ? "done_gate" : void 0,
           signal: AbortSignal.any([signal, network.signal]),
           network,
+          // Retain the original abort reserve throughout auth, routing,
+          // eligibility and transcript checks. After durable retention an
+          // interrupted checkpoint already blocks stale delivery. Only
+          // Cursor's short sessionEnd can reclaim the remaining time.
+          // withHookDeadline and the host exit margin still apply.
+          onInputRetained: cursorEnd ? () => clearTimeout(cancel) : void 0,
           mark,
           captureReceipt: (value) => {
             receipt = value;
@@ -40698,7 +40806,7 @@ async function runCaptureHandler(payload, opts, cursorEnd) {
   }
   if (result.status === "unconfirmed") {
     process.stderr.write(
-      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_quarantined" ? "[memlin] The first checkpoint after a capture cutoff is unconfirmed. Pending work stays isolated locally. Start a new session and restate the objective.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
+      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_owner_ambiguous" ? "[memlin] A repeated correction could not be verified as a new owner message. Restate the full task and active restrictions beginning with \u201CNew objective:\u201D to resume.\n" : result.reason === "checkpoint_quarantined" ? "[memlin] The first checkpoint after a capture cutoff is unconfirmed. Pending work stays isolated locally. Start a new session and restate the objective.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
 `
     );
   }
@@ -40709,6 +40817,7 @@ async function handleStop(payload, opts, {
   checkpointOnly,
   signal,
   network,
+  onInputRetained,
   mark,
   captureReceipt
 }) {
@@ -40818,7 +40927,7 @@ async function handleStop(payload, opts, {
     return { status: "delegated", reason: "light_capture" };
   }
   const recovering = hasCaptureGap(host, stopSessionId);
-  const checkpoint = readOnly ? { status: "skipped", reason: "read_only" } : await maybeUpsertWorkingMemory(ctx, payload, routing, host, signal);
+  const checkpoint = readOnly ? { status: "skipped", reason: "read_only" } : await maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, onInputRetained);
   captureReceipt(checkpoint);
   mark("checkpoint");
   if (checkpointOnly || recovering || checkpoint.reason === "checkpoint_quarantined" || signal.aborted || hasCaptureGap(host, stopSessionId))
@@ -40869,7 +40978,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.1.79";
+  const version3 = "0.1.80";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {

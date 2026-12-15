@@ -41353,24 +41353,39 @@ function sectionFromWorkingMemory(body, heading, max = MAX_FIELD_CHARS) {
   }
   return trim(rest.join("\n"), max);
 }
-var MAX_FIELD_CHARS;
+function ownerCorrectionsFromWorkingMemory(body) {
+  const [header, objective, corrections, rest] = body.split(/^## /m, 4);
+  if (!header || !/^- context_format: owner_quotes_v1$/m.test(header) || /^(?:Objective update was not confirmed\.|- task_state: cancelled)/m.test(header) || !objective?.startsWith("Owner objective\n") || !corrections?.startsWith("Owner corrections\n") || rest !== void 0 && !/^(?:Current task|Latest exchange|Agent progress \(unverified\))(?:\n|$)/.test(rest))
+    return void 0;
+  const original = objective.slice("Owner objective\n".length).trim();
+  const block = corrections.slice("Owner corrections\n".length).trim();
+  if (!original || original.length > 600 || !block || block.length > OWNER_CORRECTIONS_MAX_CHARS || !block.split("\n").every((line) => line.startsWith("> ")) || !/^> \S/m.test(block))
+    return void 0;
+  return block;
+}
+var MAX_FIELD_CHARS, OWNER_CORRECTION_PRECEDENCE;
 var init_current_work = __esm({
   "packages/shared/dist/current-work.js"() {
     "use strict";
     init_constants();
     MAX_FIELD_CHARS = 400;
+    OWNER_CORRECTION_PRECEDENCE = "For the same task, the latest applicable owner correction governs conflicts with the original objective, earlier corrections, plans and next steps. Keep unchanged constraints. Current user changes win.";
   }
 });
 
 // packages/shared/dist/conversation-context.js
 function isStatusRequest(task) {
-  return STATUS_REQUEST.test(task);
+  return STATUS_REQUEST.test(task) || FOLLOW_UP_STATUS.test(task.trim());
 }
 function isSessionCancellation(task) {
   return /^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(task.trim());
 }
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
+}
+function needsSessionRecall(task) {
+  const text3 = task.trim();
+  return isReferenceOnlyTurn(text3) || FOLLOW_UP_STATUS.test(text3) || FOLLOW_UP_ALL.test(text3) || FOLLOW_UP_IF_OPEN.test(text3);
 }
 function namedRuleChange(text3) {
   return text3.slice(0, 16e3).split(/[!?\n]|\.\s+/).some((part) => {
@@ -41393,13 +41408,14 @@ function sharedRule(text3) {
 }
 function projectScopeGuidance(task, checkpoint, compact = false, records) {
   if (records?.required_core_status?.complete === false) return "";
-  const recovering = task === CONVERSATION_RECOVERY_TASK || isReferenceOnlyTurn(task);
+  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task);
   if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) return "";
   const saved = checkpoint && /^- context_format: owner_quotes_v1$/m.test(checkpoint.body.split(/^## /m, 1)[0]) && !/^## (?:Unprocessed owner messages|Earlier (?:corrections|objective) \(unconfirmed\))/m.test(
     checkpoint.body
-  ) ? ["Owner objective", "Owner corrections"].map(
-    (heading) => sectionFromWorkingMemory(checkpoint.body, heading, OWNER_CORRECTIONS_MAX_CHARS) ?? ""
-  ).join("\n") : "";
+  ) ? [
+    sectionFromWorkingMemory(checkpoint.body, "Owner objective", 600),
+    ownerCorrectionsFromWorkingMemory(checkpoint.body)
+  ].join("\n") : "";
   const topic = recovering ? saved : task;
   if (!topic.trim()) return "";
   const compare2 = /\b(?:compare|versus|vs|different|differs?|discrepanc\w*|mismatch|both|two|one .{0,48} (?:and|but) (?:the other|one))\b/i.test(
@@ -41451,11 +41467,7 @@ function linkedProgress(checkpoint, records) {
   } of goals) {
     if (path29) paths.set(path29, (paths.get(path29) ?? 0) + 1);
   }
-  const corrections = sectionFromWorkingMemory(
-    checkpoint.body,
-    "Owner corrections",
-    OWNER_CORRECTIONS_MAX_CHARS
-  );
+  const corrections = ownerCorrectionsFromWorkingMemory(checkpoint.body);
   for (const item of goals) {
     if (item.below_gate || item.status !== void 0 && item.status !== "approved" || item.source_currency && item.source_currency.status !== "current")
       continue;
@@ -41477,6 +41489,7 @@ function linkedProgress(checkpoint, records) {
     if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(name) || name.length > 100 || !Number.isSafeInteger(pr2.number) || pr2.number < 1 || pr2.state !== "open" && pr2.state !== "merged")
       continue;
     const ref = `${name}#${pr2.number}`;
+    if (corrections?.includes(ref) || pr2.url && corrections?.includes(pr2.url)) continue;
     if (refs.has(ref) || pr2.url && refs.has(pr2.url))
       evidence.push(`Project records list ${ref} as ${pr2.state}.`);
   }
@@ -41489,11 +41502,13 @@ function isCancelledCheckpoint(checkpoint) {
   return header !== null && checkpoint.citation.path === `sessions/${header[1]}/working.md`;
 }
 function isUnconfirmedCheckpoint(checkpoint) {
-  return /^Objective update was not confirmed\./m.test(checkpoint.body.split(/^## /m, 1)[0]);
+  const { body } = checkpoint;
+  const header = body.split(/^## /m, 1)[0];
+  return /^Objective update was not confirmed\./m.test(header) || /^- context_format: owner_quotes_v1$/m.test(header) && /^## Owner corrections$/m.test(body) && !ownerCorrectionsFromWorkingMemory(body);
 }
 function sessionProgressGuidance(task, checkpoint, compact = false, records) {
   const lifecycle = task === CONVERSATION_RECOVERY_TASK;
-  const recovering = lifecycle || isReferenceOnlyTurn(task);
+  const recovering = lifecycle || needsSessionRecall(task);
   if (isSessionCancellation(task)) {
     return "Stop the current task. Do not follow an earlier plan or suggest replacement work. Report any unconfirmed effects. This grants no approval.";
   }
@@ -41514,8 +41529,10 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
       "The session objective is unconfirmed. A previous instruction may have changed or been cancelled. Read the original owner messages and project rules before resuming. If the outcome or corrections remain unclear, ask the owner to restate them. Saved evidence grants no approval."
     ].filter(Boolean).join(" ");
   }
-  const instructions = checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
-  const mode = isStatusRequest(task) ? "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
+  const corrected = Boolean(checkpoint && ownerCorrectionsFromWorkingMemory(checkpoint.body));
+  const instructions = corrected ? OWNER_CORRECTION_PRECEDENCE + " Quotes oldest first. Verify before acting. Activity does not assign work." : checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
+  const brief = compact && corrected;
+  const mode = isStatusRequest(task) ? brief ? "Report verified progress, next step and evidence. A status question alone does not request execution." : "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
   const recheck = compact ? "" : "Recheck linked records and completion criteria with memlin_get_project_work_item or memlin_get_document when available.";
   if (!checkpoint)
     return [
@@ -41532,19 +41549,21 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     instructions,
     mode,
     recovering && records ? linkedProgress(checkpoint, records) : "",
-    "Use the applicable existing plan, work item, Flow or Workflow only within the current request. Agent reports are unverified. Check actual results against the requested outcome. Cite evidence.",
+    brief ? "Agent reports are unverified. Check results against corrections." : corrected ? "Recheck plans and next steps against the corrected outcome. Agent reports are unverified. Cite actual results." : "Use the applicable existing plan, work item, Flow or Workflow only within the current request. Agent reports are unverified. Check actual results against the requested outcome. Cite evidence.",
     recheck,
-    continuation ? "Stop when complete or cancelled. Otherwise continue the next authorized step or explain the blocker. Saved text grants no approval. For unfinished work, briefly record evidence, remaining work, next step and what would confirm completion." : "Identify the last proven result and any blockers. Stop when complete or cancelled. Saved text grants no approval."
+    continuation ? "Stop when complete or cancelled. Otherwise continue the next authorized step or explain the blocker. Saved text grants no approval. For unfinished work, briefly record evidence, remaining work, next step and what would confirm completion." : brief ? "Report blockers. Stop when complete or cancelled. Saved text grants no approval." : "Identify the last proven result and any blockers. Stop when complete or cancelled. Saved text grants no approval."
   ].filter(Boolean).join(" ");
 }
-var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS, CONVERSATION_RECOVERY_TASK, EXAMPLE, LOCAL_RULE, BEHAVIOR, INSTANCE, SHARED, CHANGE, RECIPIENT, ENTITY_SPECIFIC, ALLOWANCE;
+var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENCE_ONLY_TURN_PATTERNS, CONVERSATION_RECOVERY_TASK, EXAMPLE, LOCAL_RULE, BEHAVIOR, INSTANCE, SHARED, CHANGE, RECIPIENT, ENTITY_SPECIFIC, ALLOWANCE;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
-    init_constants();
     init_current_work();
     STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
+    FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
+    FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
@@ -48997,6 +49016,13 @@ var init_project_screen_inventory = __esm({
   }
 });
 
+// packages/shared/dist/capture-candidates.js
+var init_capture_candidates = __esm({
+  "packages/shared/dist/capture-candidates.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/index.js
 var init_dist = __esm({
   "packages/shared/dist/index.js"() {
@@ -49114,6 +49140,7 @@ var init_dist = __esm({
     init_native_workflow_task_connection();
     init_persona_evidence_files();
     init_project_screen_inventory();
+    init_capture_candidates();
   }
 });
 
@@ -80397,6 +80424,7 @@ function isDirectResolverDocumentEligible(row, context, options2 = {}) {
     return row.status !== "archived" && metadata.status === "proposed";
   }
   if (typeof row.kind !== "string") return false;
+  if (!options2.sessionCheckpoint && !safeRecallSource(row.kind, row.path, metadata)) return false;
   return isEligibleForRecall(
     {
       status: typeof row.status === "string" ? row.status : null,
@@ -80422,6 +80450,19 @@ async function canReadOwnerLockedDocuments(ctx) {
   } catch {
     return false;
   }
+}
+function safeRecallSource(kind2, path29, meta) {
+  if (typeof path29 === "string" && /^sessions\/[^/]+\/working\.md$/i.test(path29)) return false;
+  if (kind2 === "memory" && meta.memory_type === "working") return false;
+  if (meta.sensitive_hold != null && meta.sensitive_hold !== false) return false;
+  if (meta.directive_hold != null && meta.directive_hold !== false) return false;
+  if (meta.decision_pending != null && meta.decision_pending !== "" && !(meta.decision_pending === "sensitive" && meta.status === "active" && meta.sensitive_hold === false && meta.sensitive_resolution === "keep")) return false;
+  const unheld = meta.task_hold == null || meta.task_hold === false;
+  if (meta.task_origin == null) return unheld;
+  const task = taskOriginOf(meta);
+  if (!task?.operation_id.trim() || !task.recorded_at.trim()) return false;
+  if (task.state === "completed" && unheld) return true;
+  return typeof meta.accepted_at === "string" && !!meta.accepted_at.trim() && (unheld || meta.task_hold === true && meta.status === "active");
 }
 
 // packages/mcp-tools/src/promotion-policy.ts
@@ -87012,6 +87053,18 @@ async function attachWorkItemProposals(ctx, entries2, projectId = ctx.projectId 
     })
   );
 }
+function optionalRecallAllowed(id4, kind2, path29, row, projectId, policy) {
+  if (projectId && row.project_id != null && row.project_id !== projectId) return false;
+  if (policy && (policy.errors.length || policy.blockedIds.includes(id4) || policy.overridesBySource.has(id4))) return false;
+  const meta = row.metadata;
+  if (meta != null && (typeof meta !== "object" || Array.isArray(meta))) return false;
+  const metadata = meta ?? {};
+  if (kind2 === "memory" || kind2 === "skill") {
+    if (metadata.component_scoped != null && metadata.component_scoped !== false) return false;
+    if (policy && projectId && row.project_id == null && (row.scope === "team" || row.scope === "personal") && !policy.requiredChainIds.has(id4) && !policy.optionalChainIds.has(id4) && metadata.required_for_projects !== true && metadata.default_for_projects !== true) return false;
+  }
+  return safeRecallSource(kind2, path29, metadata);
+}
 async function assembleDocsTouchingMyFiles(ctx, projectId, myDirs, excludeIds, applicability = {}) {
   if (myDirs.length === 0) return [];
   const { data, error: error40 } = await ctx.supabase.rpc("search_documents_by_paths", {
@@ -87055,7 +87108,7 @@ async function assembleDocsTouchingMyFiles(ctx, projectId, myDirs, excludeIds, a
   for (const r2 of pathRows) {
     if (excludeIds.has(r2.id)) continue;
     const visibility = visibleRowById.get(r2.id);
-    if (visibility?.kind !== r2.kind) continue;
+    if (visibility?.kind !== r2.kind || applicability.excluded?.has(r2.id) || !optionalRecallAllowed(r2.id, r2.kind, r2.path, visibility, projectId, applicability.policy)) continue;
     if (r2.kind !== "memory" && r2.kind !== "skill" && r2.kind !== "decision" && r2.kind !== "schema" && r2.kind !== "goal")
       continue;
     const metadata = visibility.metadata && typeof visibility.metadata === "object" && !Array.isArray(visibility.metadata) ? visibility.metadata : {};
@@ -87141,7 +87194,7 @@ async function assembleDocsAuthoredBy(ctx, projectId, members, excludeIds, appli
   for (const raw of rows) {
     const id4 = typeof raw.id === "string" ? raw.id : null;
     const kind2 = typeof raw.kind === "string" ? raw.kind : null;
-    if (!id4 || excludeIds.has(id4)) continue;
+    if (!id4 || excludeIds.has(id4) || applicability.excluded?.has(id4)) continue;
     if (kind2 !== "memory" && kind2 !== "skill" && kind2 !== "decision" && kind2 !== "schema" && kind2 !== "goal")
       continue;
     if (!isDirectResolverDocumentEligible(raw, {
@@ -87151,6 +87204,7 @@ async function assembleDocsAuthoredBy(ctx, projectId, members, excludeIds, appli
       audience: ctx.audience
     }))
       continue;
+    if (!optionalRecallAllowed(id4, kind2, raw.path, raw, projectId, applicability.policy)) continue;
     const version5 = Array.isArray(raw.document_versions) ? raw.document_versions[0] : raw.document_versions;
     const metadata = raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata) ? raw.metadata : {};
     const proposedBy = typeof metadata.proposed_by_user_id === "string" ? metadata.proposed_by_user_id : null;
@@ -87433,6 +87487,7 @@ function sessionWorkingRows(ctx, sessionId, projectId, data, native) {
       {
         projectAssociation: "account-or-active-project",
         expectedKind: ["memory"],
+        sessionCheckpoint: true,
         // Agent-written checkpoints can be admitted as background memory.
         // This dedicated session lane is independent of durable-fact ranking;
         // rejected, superseded and archived records remain excluded.
@@ -87527,7 +87582,7 @@ async function conversationSearchContext(task, working) {
     source: null,
     reason
   });
-  if (!working || !isReferenceOnlyTurn(task) && task !== CONVERSATION_RECOVERY_TASK)
+  if (!working || !needsSessionRecall(task) && task !== CONVERSATION_RECOVERY_TASK)
     return fallback("message_only");
   let timer;
   try {
@@ -87559,7 +87614,8 @@ Current message: ${task}`;
       query: verified?.latest.length ? `Owner corrections (newest first): ${verified.latest.join("\n")}
 ${baseQuery}` : baseQuery,
       source,
-      reason: "session_topic"
+      reason: "session_topic",
+      topic: safeTopic
     };
   } finally {
     if (timer) clearTimeout(timer);
@@ -88748,7 +88804,7 @@ function projectBrainPolicyFromV2(ctx) {
   return policy;
 }
 function resolvedItemFromV2PolicyRow(raw) {
-  if (typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.body !== "string" || !SEARCHABLE_KINDS.includes(raw.kind)) {
+  if (typeof raw.id !== "string" || typeof raw.title !== "string" || typeof raw.body !== "string" || !SEARCHABLE_KINDS.includes(raw.kind) || !safeRecallSource(raw.kind, raw.path, raw.metadata ?? {})) {
     return null;
   }
   return rememberLaneProvenance(
@@ -89429,7 +89485,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   );
   const sessionId = ctx.nativeCheckpointSessionId === void 0 ? audit.sessionId : ctx.nativeCheckpointSessionId;
   const plane = ctx.resolveV2DataPlane;
-  const snapshot = plane && (isReferenceOnlyTurn(args.task) || args.task === CONVERSATION_RECOVERY_TASK) ? audit.authMethod === "jwt" && !plane.nonDurable ? plane.policy.session_checkpoint ?? null : null : void 0;
+  const snapshot = plane && (needsSessionRecall(args.task) || args.task === CONVERSATION_RECOVERY_TASK) ? audit.authMethod === "jwt" && !plane.nonDurable ? plane.policy.session_checkpoint ?? null : null : void 0;
   const sessionWorking = sessionId && !providerOnly && !ctx.privateSession ? startEarly(() => assembleSessionWorking(ctx, sessionId, projectId, snapshot)) : null;
   const conversationSearchPromise = conversationSearchContext(args.task, sessionWorking);
   const openThreads = providerOnly ? null : startEarly(
@@ -89498,7 +89554,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   const conversationSearch = await conversationSearchPromise;
   const searchTask = conversationSearch.query;
   const baseTask = conversationSearch.baseQuery;
-  const unresolvedFollowUp = !conversationSearch.source && (isReferenceOnlyTurn(args.task) || args.task === CONVERSATION_RECOVERY_TASK);
+  const unresolvedFollowUp = !conversationSearch.source && (needsSessionRecall(args.task) || args.task === CONVERSATION_RECOVERY_TASK);
   if (accThresholdsErr) {
     console.warn(`[resolver] similarity-thresholds lookup failed: ${accThresholdsErr.message}`);
   } else if (accThresholds && accThresholds.similarity_thresholds) {
@@ -89882,6 +89938,8 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   const omittedCandidates = [];
   const candidateIdsNeedingStatus = [];
   const belowThresholdIds = [];
+  const topicMatches = /* @__PURE__ */ new Map();
+  let correctionMatchId;
   const canUseRerankAdmission = rerankerConfigured && !skipRerank;
   for (const { kind: kind2, rows } of kindResults) {
     const threshold = customThresholds?.[kind2] ?? KIND_THRESHOLDS[kind2];
@@ -89901,7 +89959,8 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
       );
       const hasAbsoluteEvidence = hasCosineEvidence || !useHybrid;
       const rerankAdmission = !passesConfiguredThreshold && canUseRerankAdmission && hasAbsoluteEvidence && (kind2 === "skill" && skillRerankLaneEligible(thresholdsMode, customThresholds) && thresholdScore >= SKILL_RERANK_CANDIDATE_THRESHOLD || provisionalDecisionIds.has(r2.id)) ? { thresholdScore, configuredThreshold: threshold } : void 0;
-      if (!passesConfiguredThreshold && !rerankAdmission) {
+      const belowGate = !passesConfiguredThreshold && !rerankAdmission;
+      if (belowGate) {
         omittedCandidates.push({
           id: r2.id,
           kind: kind2,
@@ -89913,10 +89972,11 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
           path: r2.path
         });
         belowThresholdIds.push(r2.id);
-        continue;
+        if (kind2 !== "memory" || !projectId || r2.scope !== "project" || thresholdsMode !== "default" || accThresholdsErr || unresolvedFollowUp || !hasAbsoluteEvidence || !Number.isFinite(thresholdScore) || thresholdScore < RECALL_FLOOR_MIN || excludeDocumentIds.has(r2.id) || !Number.isFinite(r2.similarity)) continue;
+        const overlap = taskOverlap(conversationSearch.topic ?? args.task, r2.title);
+        if (overlap.shared < 3 || overlap.shared < 0.75 * taskTokens(r2.title).size) continue;
       }
-      candidateIdsNeedingStatus.push(r2.id);
-      candidates.push({
+      const candidate = {
         id: r2.id,
         kind: kind2,
         title: r2.title,
@@ -89939,7 +89999,13 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
         // above stays as the "last modified" provenance shown to users.
         decayMultiplier: decayMultiplierForKind(kind2, r2.created_at),
         createdAt: r2.created_at
-      });
+      };
+      if (belowGate) {
+        topicMatches.set(r2.id, candidate);
+      } else {
+        candidateIdsNeedingStatus.push(r2.id);
+        candidates.push(candidate);
+      }
     }
   }
   const decayPolicy = args.decay_policy ?? "bounded";
@@ -90146,8 +90212,9 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
       const candidateKindById = new Map(
         candidates.map((candidate) => [candidate.id, candidate.kind])
       );
+      let recovered;
       for (const r2 of statusRows ?? []) {
-        const expectedKind = candidateKindById.get(r2.id);
+        let expectedKind = candidateKindById.get(r2.id);
         if (!expectedKind && belowThresholdIdSet.has(r2.id)) {
           const visible = !ctx.serviceTokenId || isDirectResolverDocumentEligible(
             r2,
@@ -90158,7 +90225,16 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
             }
           );
           if (visible && r2.status !== "archived") belowThresholdActiveIds.add(r2.id);
-          continue;
+          const topicMatch = topicMatches.get(r2.id);
+          const meta = r2.metadata;
+          if (!topicMatch || r2.scope !== "project" || !["draft", "in_review", "approved"].includes(r2.status ?? "") || meta?.memory_type !== "correction" || !(meta.correction_verified === true || meta.correction_head === true || meta.provenance === "human_typed") || !optionalRecallAllowed(r2.id, r2.kind, topicMatch.citation.path, r2, projectId, projectBrainPolicy) || !isDirectResolverDocumentEligible(
+            r2,
+            { accountId: ctx.accountId, userId: ctx.userId, projectId, audience: ctx.audience },
+            { expectedKind: "memory", projectAssociation: "active-project" }
+          )) continue;
+          expectedKind = "memory";
+          const score = topicMatch.cosineEvidence;
+          if (!recovered || score > recovered.cosineEvidence || score === recovered.cosineEvidence && r2.id < recovered.id) recovered = topicMatch;
         }
         if (!expectedKind || (ctx.serviceTokenId || ctx.audience && ctx.audience !== "private") && !isDirectResolverDocumentEligible(
           r2,
@@ -90174,6 +90250,15 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
         metadataById.set(r2.id, r2.metadata);
         ownerById.set(r2.id, { project_id: r2.project_id, created_by: r2.created_by });
         scopeRowById.set(r2.id, { project_id: r2.project_id, scope: r2.scope });
+      }
+      if (recovered) {
+        correctionMatchId = recovered.id;
+        candidates.push(recovered);
+        belowThresholdActiveIds.delete(recovered.id);
+        const index = omittedCandidates.findIndex(
+          (o2) => o2.id === recovered.id && o2.reason === "below_threshold"
+        );
+        if (index >= 0) omittedCandidates.splice(index, 1);
       }
       for (let i2 = candidates.length - 1; i2 >= 0; i2--) {
         const c2 = candidates[i2];
@@ -90210,14 +90295,14 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
         if (c2.kind === "memory" && typeof meta?.memory_type === "string") {
           c2.memory_type = normalizeMemoryType(meta.memory_type);
         }
-        if (c2.kind === "memory" && c2.memory_type === "working") {
+        if (!safeRecallSource(c2.kind, c2.citation.path, meta ?? {})) {
           omittedCandidates.push({
             id: c2.id,
             kind: c2.kind,
             title: c2.title,
             similarity: c2.similarity,
             reason: "status_filtered",
-            detail: "session working memory is force-included by session_id, not semantic rank",
+            detail: "session-only, held or unfinished source unavailable to semantic recall",
             path: c2.citation.path
           });
           candidates.splice(i2, 1);
@@ -90620,6 +90705,31 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
     hydrationMs += Date.now() - hydrationStartedAt;
   }
   const enrichmentPromise = startEnrichment();
+  let rankedComponentContext = earlyComponentContext;
+  for (let i2 = candidates.length - 1; i2 >= 0; i2--) {
+    const candidate = candidates[i2];
+    if (candidate.kind !== "memory" && candidate.kind !== "skill") continue;
+    const scoped = metadataById.get(candidate.id)?.component_scoped;
+    if ((scoped == null || scoped === false) && !componentScopedByDoc.get(candidate.id)) continue;
+    const componentId = usedConsolidatedCandidates ? consolidatedCandidateById.get(candidate.id)?.component_id : componentIdByDoc.get(candidate.id);
+    if (componentId && (scoped === true || componentScopedByDoc.get(candidate.id))) {
+      if (!rankedComponentContext) {
+        await enrichmentPromise;
+        rankedComponentContext = await resolveComponentContext();
+      }
+      if (componentId === rankedComponentContext.activeComponentId) continue;
+    }
+    omittedCandidates.push({
+      id: candidate.id,
+      kind: candidate.kind,
+      title: candidate.title,
+      similarity: candidate.similarity,
+      reason: "status_filtered",
+      detail: "component-scoped document requires the matching active component",
+      path: candidate.citation.path
+    });
+    candidates.splice(i2, 1);
+  }
   const poolIds = [...candidates.map((c2) => c2.id), ...belowThresholdActiveIds];
   const candidatePoolCount = poolIds.length;
   const candidatePoolTokens = poolIds.reduce((sum, id4) => {
@@ -91018,7 +91128,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
     ));
     hydrationMs += Date.now() - hydrationStartedAt;
   }
-  const componentContext = earlyComponentContext ?? await resolveComponentContext();
+  const componentContext = rankedComponentContext ?? await resolveComponentContext();
   const { activeComponentId, activeComponentName, activeComponent, activeRepo } = componentContext;
   const awarenessFeeds = earlyAwarenessFeeds ?? startAwarenessFeeds(componentContext);
   const volatilityRead = earlyVolatilityRead ?? await applyDecayPolicy();
@@ -91747,6 +91857,7 @@ ${body}`;
       version_tag: versionTag,
       collapsed_duplicates: c2.collapsedDuplicates?.length,
       authority_tier: c2.authorityTier,
+      ...c2.id === correctionMatchId ? { below_gate: true } : {},
       ...provenanceById.get(c2.id) ?? {}
     });
     used += cost;
@@ -91837,6 +91948,10 @@ ${body}`;
     ...workingIncludedIds
   ]);
   const outOfBandApplicability = {
+    policy: projectBrainPolicy,
+    // A backtest may exclude thousands of ids. Keep them separate from the
+    // bounded set of already rendered docs used to size the database reads.
+    excluded: excludeDocumentIds,
     task: args.task,
     agentKind: audit.agentKind ?? null,
     requiredIds: projectBrainPolicy.requiredChainIds,
@@ -91927,14 +92042,14 @@ ${body}`;
     authorDocMatches += 1;
   }
   const pathRecallMs = Date.now() - pathRecallStartedAt;
-  let floorIncludedId = null;
+  let floorIncludedId = included.find((item) => item.id === correctionMatchId && item.below_gate)?.id ?? null;
   if (included.length === 0 && requiredCoreItems.length === 0 && pinnedIncluded.length === 0 && workingIncluded.length === 0) {
     const recallFloorFor = (kind2) => Math.max(
       (customThresholds?.[kind2] ?? KIND_THRESHOLDS[kind2]) - RECALL_FLOOR_MARGIN,
       RECALL_FLOOR_MIN
     );
     const floorCandidates = omittedCandidates.filter(
-      (o2) => o2.reason === "below_threshold" && o2.kind !== "source.evidence" && (o2.threshold_score ?? o2.similarity) >= recallFloorFor(o2.kind)
+      (o2) => o2.reason === "below_threshold" && o2.kind !== "source.evidence" && !excludeDocumentIds.has(o2.id) && (o2.threshold_score ?? o2.similarity) >= recallFloorFor(o2.kind)
     ).sort(
       (a2, b2) => (b2.threshold_score ?? b2.similarity) - recallFloorFor(b2.kind) - ((a2.threshold_score ?? a2.similarity) - recallFloorFor(a2.kind))
     ).slice(0, 3);
@@ -91954,6 +92069,8 @@ ${body}`;
         );
         if (row && floorEligible) {
           const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata : {};
+          if (!optionalRecallAllowed(best.id, best.kind, row.path, row, projectId, projectBrainPolicy))
+            continue;
           if (best.kind === "skill" && !isSkillTargetedToAgent(metadata, audit.agentKind)) {
             omittedCandidates.push({
               ...best,
@@ -98056,6 +98173,9 @@ var MemlinApiError = class extends Error {
   status;
   code;
 };
+function isAccessRefusal(error40) {
+  return error40 instanceof MemlinApiError && (error40.status === 401 || error40.status === 403);
+}
 function looksLikeHtml(text3) {
   const head2 = text3.slice(0, 512).trimStart().toLowerCase();
   return head2.startsWith("<!doctype html") || head2.startsWith("<html") || head2.includes("<html") || head2.startsWith("<") && /<\/(head|body|title|div|p)>/i.test(text3);
@@ -98090,6 +98210,7 @@ function statusOf(err) {
 function summarizeBackendFailure(err) {
   const message = err instanceof Error ? err.message : String(err ?? "");
   const status = statusOf(err);
+  if (status !== null && status >= 400 && status < 500) return null;
   if (ROUTING_PATTERN.test(message)) {
     const embedded = message.match(CLOUDFLARE_STATUS)?.[1];
     const code = embedded ?? (status !== null && status >= 500 ? String(status) : null);
@@ -98656,6 +98777,51 @@ function readContextGeneration(identity) {
     return error40.code === "ENOENT" ? INITIAL_CONTEXT_GENERATION : null;
   }
 }
+function contextGenerationMatches(identity, generation) {
+  const current = readContextGeneration(identity);
+  return current !== null && generation !== null && current === (generation ?? INITIAL_CONTEXT_GENERATION);
+}
+async function resetContextGeneration(identity) {
+  const file3 = contextGenerationPath(identity);
+  const generation = randomUUID4();
+  const tmp = `${file3}.${generation}.tmp`;
+  await fs5.mkdir(path7.dirname(file3), { recursive: true, mode: 448 });
+  try {
+    await fs5.writeFile(tmp, JSON.stringify({ schema_version: 1, generation }), {
+      encoding: "utf8",
+      mode: 384
+    });
+    await atomicRename(tmp, file3);
+  } finally {
+    await fs5.rm(tmp, { force: true }).catch(() => {
+    });
+  }
+  return generation;
+}
+function accessIdentity(key2) {
+  return { cwd: key2, host: "resolve-access-v1" };
+}
+function readResolveAccess(scope) {
+  if (!scope.sessionId) return void 0;
+  const key2 = createHash5("sha256").update(JSON.stringify([
+    scope.serviceUrl,
+    scope.userId,
+    scope.accountId,
+    scope.projectId,
+    scope.sessionId,
+    scope.captureBoundary ?? null,
+    scope.host,
+    scope.cwd
+  ])).digest("hex");
+  return { key: key2, generation: readContextGeneration(accessIdentity(key2)) };
+}
+function resolveAccessCurrent(access) {
+  return access === void 0 || !!access && /^[a-f0-9]{64}$/.test(access.key) && !!access.generation && contextGenerationMatches(accessIdentity(access.key), access.generation);
+}
+async function revokeResolveAccess(access) {
+  if (access && resolveAccessCurrent(access))
+    await resetContextGeneration(accessIdentity(access.key));
+}
 
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate it. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
@@ -98889,7 +99055,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.79";
+  cachedAgentVersion = "0.1.80";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -99819,6 +99985,7 @@ var MemlinApiClient = class {
     }
     if (terminal) return;
     if (opts.signal?.aborted) throw postError ?? opts.signal.reason;
+    if (isAccessRefusal(postError)) throw postError;
     if (postError instanceof MemlinApiError && (postError.status === 404 || postError.status === 405 || postError.status === 501)) {
       throw postError;
     }
@@ -99857,6 +100024,7 @@ var MemlinApiClient = class {
         }
         replayError = void 0;
       } catch (error40) {
+        if (isAccessRefusal(error40)) throw error40;
         replayError = error40;
         const retryable = !(error40 instanceof MemlinApiError) || error40.status === 408 || error40.status === 429 || error40.status >= 500;
         if (!retryable) {
@@ -100522,6 +100690,7 @@ async function resolveProject(api2, cwd, configProjectId) {
   const hasGitRemote = remotes.length > 0;
   let serverFailure;
   let lookupFailed = false;
+  let lookupDenied = false;
   try {
     const result = await api2.resolveProject({
       // Primary remote (back-compat with the single-remote server path).
@@ -100543,6 +100712,7 @@ async function resolveProject(api2, cwd, configProjectId) {
     }
   } catch (e2) {
     lookupFailed = true;
+    lookupDenied = isAccessRefusal(e2);
     serverFailure = summarizeBackendFailure(e2) ?? void 0;
   }
   if (configProjectId) {
@@ -100555,7 +100725,8 @@ async function resolveProject(api2, cwd, configProjectId) {
         reason: "config",
         hasGitRemote,
         server_failure: serverFailure,
-        ...lookupFailed ? { lookup_failed: true } : {}
+        ...lookupFailed ? { lookup_failed: true } : {},
+        ...lookupDenied ? { lookup_denied: true } : {}
       };
     }
   }
@@ -102655,7 +102826,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.79";
+  const version5 = "0.1.80";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102707,10 +102878,10 @@ function startPluginRuntimeHeartbeat(host2) {
 // packages/plugin-core/dist/state.js
 import { constants as constants3, promises as fs13 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
 import path22 from "node:path";
 import os17 from "node:os";
 import crypto7 from "node:crypto";
+init_atomic_rename();
 var STATE_FILE = path22.join(os17.homedir(), ".config", "memlin", "state.json");
 function isPlanPath(key2) {
   return /^plans(?:\/|$)/i.test(
@@ -103026,7 +103197,7 @@ function cacheLastResolve(state, entry2) {
 async function recordLastResolve(entry2) {
   try {
     await updateState((state) => {
-      cacheLastResolve(state, entry2);
+      if (resolveAccessCurrent(entry2.access)) cacheLastResolve(state, entry2);
     });
   } catch {
   }
@@ -103049,6 +103220,7 @@ function diffStates(prev, current) {
 }
 
 // packages/plugin-core/dist/continuity.js
+init_dist();
 init_dist();
 
 // packages/plugin-core/dist/checkpoint-journal.js
@@ -103222,7 +103394,7 @@ function restoreOwnerMessages(joined, lengths) {
 function validSource(value) {
   return value && ["transcript", "boundary", "sha256", "event"].every(
     (key2) => typeof value[key2] === "string" && /^[a-f0-9]{64}$/.test(value[key2])
-  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
+  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0 && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
 }
 function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
@@ -103499,7 +103671,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       fresh: true
     };
   }
-  async confirm(version5, source, ids, followers = [], uncertain = false) {
+  async confirm(version5, source, ids, followers = [], uncertain = false, acknowledgeWrite) {
     if (!validVersion(version5) || !validSource(source))
       throw new Error("Invalid checkpoint input confirmation");
     const receiptId = await this.save(
@@ -103521,6 +103693,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
+    await acknowledgeWrite?.();
     for (const id4 of ids) {
       if (!/^[a-f0-9]{64}$/.test(id4)) throw new Error("Invalid checkpoint input acknowledgement");
       await fs14.unlink(path23.join(this.directory, `${id4}.input`)).catch((error40) => {
@@ -104266,19 +104439,38 @@ async function guardDirectResolve(cfg2, routing) {
     return snapshot;
   };
   let primary = await observe(sessionId);
+  const readAccess = (snapshot) => readResolveAccess({
+    ...scope,
+    sessionId: snapshot.sessionId,
+    captureBoundary: snapshot.boundary ?? void 0
+  });
+  const signedIn = !!scope.authSubject && cfg2.authConfig?.user_id === scope.userId;
+  const direct = signedIn ? readAccess(primary) : void 0;
+  let reuse;
+  if (!resolveAccessCurrent(direct)) throw new UnverifiedCheckpoint();
   if (alias && alias !== sessionId) {
     const alternate = await observe(alias);
     if (alternate.level !== primary.level || alternate.receipt) throw new UnverifiedCheckpoint();
   }
   return {
     level: primary.level,
-    async bindReuse(id4) {
+    signedIn,
+    access: direct,
+    async bindReuse(id4, generation) {
       if (!id4 || sessionId && id4 !== sessionId) throw new UnverifiedCheckpoint();
-      primary = await observe(id4);
-      if (primary.level) throw new UnverifiedCheckpoint();
+      const candidate = await observe(id4);
+      if (candidate.level || !signedIn) throw new UnverifiedCheckpoint();
+      reuse = direct ?? readAccess(candidate);
+      if (!reuse || !resolveAccessCurrent(reuse)) throw new UnverifiedCheckpoint();
+      if (reuse.generation !== (generation === void 0 ? INITIAL_CONTEXT_GENERATION : generation))
+        return false;
+      primary = candidate;
+      return true;
     },
     async verify(result) {
       await Promise.all([...snapshots.keys()].map(observe));
+      if (!resolveAccessCurrent(direct) || !resolveAccessCurrent(reuse))
+        throw new UnverifiedCheckpoint();
       if (result && !directCheckpointMatches(primary, result.bundle?.session_working))
         throw new UnverifiedCheckpoint();
     }
@@ -104310,7 +104502,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.79"?.trim();
+  const env = "0.1.80"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -104340,9 +104532,13 @@ async function resolveProject2(input) {
       body: JSON.stringify({ cwd: input.cwd, git_remote: input.gitRemote }),
       signal: AbortSignal.timeout(PROJECT_RESOLUTION_TIMEOUT_MS)
     });
+    if (res.status === 401 || res.status === 403) {
+      throw new MemlinApiError(`Workspace access refused (HTTP ${res.status}).`, res.status);
+    }
     if (!res.ok) return null;
     return await res.json();
-  } catch {
+  } catch (error40) {
+    if (isAccessRefusal(error40)) throw error40;
     return null;
   }
 }
@@ -104350,7 +104546,7 @@ var projectResolutionCache = /* @__PURE__ */ new Map();
 var PROJECT_RESOLUTION_TTL_MS = 3e4;
 var PROJECT_RESOLUTION_CACHE_MAX = 200;
 async function resolveProjectCached(input) {
-  const key2 = JSON.stringify([input.accountId, input.cwd, input.gitRemote]);
+  const key2 = JSON.stringify([input.apiUrl, input.userId, input.accountId, input.cwd, input.gitRemote]);
   const cached3 = projectResolutionCache.get(key2);
   if (cached3 && cached3.expiresAt > Date.now()) return cached3.value;
   const value = await resolveProject2(input);
@@ -104398,6 +104594,7 @@ async function prepareResolveRequest(args, requestCfg) {
       findWorkspaceBinding,
       resolveProject: ({ accountId, cwd, gitRemote }) => resolveProjectCached({
         apiUrl: requestCfg.apiUrl,
+        userId: requestCfg.userId,
         accessToken,
         accountId,
         cwd,
@@ -104422,11 +104619,11 @@ async function resolveViaApi(args, requestCfg, prepared) {
   delete hookArgs.persona;
   delete hookArgs.persona_context_reference;
   if (args.persona) delete hookArgs.max_tokens;
-  const companion = guard.level ? null : await reuseHookResolve(hookArgs, routing, guard);
+  const companion = guard.level || !guard.signedIn ? null : await reuseHookResolve(hookArgs, routing, guard);
   if (agentKind() === "codex" && !guard.level) await guard.verify(companion ?? void 0);
   if (companion) {
     if (!args.persona) {
-      await recordResolvedResult(companion, args, routing, startedAt);
+      await recordResolvedResult(companion, args, routing, startedAt, guard.access);
       await guard.verify(companion);
       return companion;
     }
@@ -104436,7 +104633,7 @@ async function resolveViaApi(args, requestCfg, prepared) {
       projectId: routing.projectId
     }, { ...args, project_id: routing.projectId }, companion);
     await guard.verify(attached);
-    if (attached.persona_context_reference) await recordResolvedResult(attached, args, routing, startedAt);
+    if (attached.persona_context_reference) await recordResolvedResult(attached, args, routing, startedAt, guard.access);
     await guard.verify(attached);
     return attached;
   }
@@ -104459,6 +104656,7 @@ async function resolveViaApi(args, requestCfg, prepared) {
       ...agentSessionId() ? { session_id: agentSessionId() } : {}
     })
   });
+  if (res.status === 401 || res.status === 403) await revokeResolveAccess(guard.access);
   const body = await res.text();
   if (!res.ok) {
     let serverError;
@@ -104476,7 +104674,7 @@ async function resolveViaApi(args, requestCfg, prepared) {
     throw new Error("This Memlin server cannot deliver the selected persona. Update server support before continuing.");
   const durablePersona = result.persona_context_reference;
   if (!guard.level && (!args.persona || durablePersona)) {
-    await recordResolvedResult(result, args, routing, startedAt);
+    await recordResolvedResult(result, args, routing, startedAt, guard.access);
     await guard.verify(result);
   }
   return result;
@@ -104571,7 +104769,7 @@ async function reuseHookResolve(args, routing, guard) {
   } catch (error40) {
     if (error40 instanceof UnverifiedCheckpoint) throw error40;
   }
-  if (joined === "delivered" || !joined && await contextDeliveredThisTurn(routing)) {
+  if (joined === "delivered" || !joined && guard.access?.generation === INITIAL_CONTEXT_GENERATION && await contextDeliveredThisTurn(routing)) {
     await guard.verify();
     throw new Error(CONTEXT_ALREADY_DELIVERED);
   }
@@ -104623,7 +104821,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.79",
+          plugin_version: "0.1.80",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -104659,7 +104857,7 @@ async function joinHookResolve(args, routing, guard) {
   if (turn?.turnId && reused.turn_id !== turn.turnId || turn?.sessionId && reused.session_id !== turn.sessionId) {
     return null;
   }
-  await guard.bindReuse(reused.session_id ?? null);
+  if (!await guard.bindReuse(reused.session_id ?? null, reused.access_generation)) return null;
   await guard.verify(reused.result);
   const reserveRequest = {
     resolve_id: reused.resolve_id,
@@ -104735,9 +104933,10 @@ async function joinHookResolve(args, routing, guard) {
   }
   return deliveryResult;
 }
-async function recordResolvedResult(result, args, routing, startedAt) {
+async function recordResolvedResult(result, args, routing, startedAt, access) {
   if (!result.audit_id || typeof args.task !== "string" || resolveHasGap()) return;
   await recordLastResolve({
+    access,
     task: args.task,
     audit_id: result.audit_id,
     resolved_at: Date.now(),
@@ -105150,7 +105349,7 @@ async function refreshCfg() {
     cfgResolvedAt = Date.now();
     return nextCfg;
   } catch (error40) {
-    if (cachedCfg.cwd !== runtimeCwd()) throw error40;
+    if (isAccessRefusal(error40) || cachedCfg.cwd !== runtimeCwd()) throw error40;
     const currentConfig = await readConfig().catch(() => null);
     const currentRevision = authConfigRevision(currentConfig);
     if (identityChanged || currentRevision !== cachedCfg.authConfigRevision) {
