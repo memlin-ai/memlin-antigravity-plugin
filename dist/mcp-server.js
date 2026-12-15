@@ -98824,7 +98824,7 @@ async function revokeResolveAccess(access) {
 }
 
 // packages/plugin-core/dist/capture-gap.js
-var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate it. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
+var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate the objective, current rules, restrictions and next step together. For a new assignment, start with \u201CNew objective:\u201D and include the full scope. If verification keeps failing, start a new session with those instructions. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
 var hash = (value) => createHash6("sha256").update(JSON.stringify(value)).digest("hex");
 var folder = (session) => path8.join(os7.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
@@ -99041,6 +99041,9 @@ function hasCaptureFloor(boundary) {
 function needsFreshCheckpoint(boundary, receipt) {
   return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
+var TRANSCRIPT_SCAN_BYTES = 16 * 1024 * 1024;
+var MAX_TURN_BYTES = 256 * 1024 * 1024;
+var MAX_SNAPSHOT_BYTES = 24 * 1024 * 1024;
 function isPrivateAllowedWrite(method, pathAndQuery) {
   if (method === "GET") return true;
   const pathOnly = pathAndQuery.split("?")[0];
@@ -99055,7 +99058,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.80";
+  cachedAgentVersion = "0.1.81";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -102826,7 +102829,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.80";
+  const version5 = "0.1.81";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -103469,25 +103472,32 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     );
   }
   async sessionHasPending() {
+    return await this.sessionRoutingHint() === "pending";
+  }
+  // The index can only send a hook to the scoped resolver. Never treat a
+  // receipt filename as evidence of the current project, version or access.
+  async sessionRoutingHint() {
     const directory = this.indexDirectory();
     let scopes;
     try {
-      if (!(await fs14.lstat(directory)).isDirectory()) return true;
+      if (!(await fs14.lstat(directory)).isDirectory()) return "pending";
       scopes = await fs14.readdir(directory);
     } catch (error40) {
-      if (error40.code === "ENOENT") return false;
+      if (error40.code === "ENOENT") return "none";
       throw error40;
     }
-    if (scopes.length > 16) return true;
+    if (scopes.length > 16) return "pending";
+    let receipt = false;
     for (const scope of scopes) {
-      if (!/^[a-f0-9]{64}$/.test(scope)) return true;
+      if (!/^[a-f0-9]{64}$/.test(scope)) return "pending";
       const route = path23.join(path23.dirname(this.directory), scope);
-      if (!(await fs14.lstat(route)).isDirectory() || (await fs14.readdir(route)).some(
-        (name) => name.endsWith(".input") || name.endsWith(".uncertain")
-      ))
-        return true;
+      if (!(await fs14.lstat(route)).isDirectory()) return "pending";
+      for (const name of await fs14.readdir(route)) {
+        if (name.endsWith(".input") || name.endsWith(".uncertain")) return "pending";
+        if (name.endsWith(".receipt")) receipt = true;
+      }
     }
-    return false;
+    return receipt ? "receipt" : "none";
   }
   /** Only an interrupted *first* create is eligible to move to a new
    * namespace. A read anchor, another indexed route, a deferred decision,
@@ -103530,7 +103540,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     const encoded = JSON.stringify(record2);
     if (Buffer.byteLength(encoded) > 160 * 1024) throw new CheckpointInputCapacityError();
     await this.safeDirectory(true);
-    if (suffix === "input" || suffix === "receipt" && record2.uncertain === true) {
+    if (suffix === "input" || suffix === "receipt") {
       const index = this.indexDirectory();
       await fs14.mkdir(index, { recursive: true, mode: 448 });
       if (!(await fs14.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
@@ -104502,7 +104512,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.80"?.trim();
+  const env = "0.1.81"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -104821,7 +104831,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.80",
+          plugin_version: "0.1.81",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
