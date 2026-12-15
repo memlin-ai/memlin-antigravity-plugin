@@ -8843,6 +8843,12 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
   if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) {
     return "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval.";
   }
+  if (checkpoint && /^Objective update was not confirmed\./m.test(checkpoint.body.split(/^## /m, 1)[0])) {
+    return [
+      scope,
+      "The session objective is unconfirmed. A previous instruction may have changed or been cancelled. Read the original owner messages and project rules before resuming. If the outcome or corrections remain unclear, ask the owner to restate them. Saved evidence grants no approval."
+    ].filter(Boolean).join(" ");
+  }
   const instructions = checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
   const mode = isStatusRequest(task) ? "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
   if (!checkpoint && isStatusRequest(task)) return [instructions, mode].join(" ");
@@ -8884,6 +8890,66 @@ var init_conversation_context = __esm({
 });
 
 // packages/shared/dist/session-context.js
+function isSessionConstraintTurn(message) {
+  return WHOLE_TURN_CONSTRAINT.test(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
+}
+function hasConfirmedObjective(previous) {
+  return !!previous?.objective && !previous.uncertain && !previous.pending_overflow && !previous.pending_messages.length;
+}
+function correctionSource(correction) {
+  return typeof correction === "string" ? { quote: correction, source: "current" } : correction;
+}
+function parseSessionContextSelection(raw, input) {
+  const proposal = SessionContextProposalSchema.parse(raw);
+  const messageAt = (source = "current") => source === "current" ? input.user_message : input.previous?.pending_messages[source];
+  if (proposal.action !== "retain" && WHOLE_TURN_CONSTRAINT.test(messageAt(proposal.quote_source)?.trim() ?? ""))
+    throw new Error("constraint cannot change the objective");
+  const direct = input.short_corrections && explicitSessionConstraint(input.user_message, input.previous);
+  if (direct && proposal.action === "retain" && !proposal.corrections.length) return direct;
+  if (WITHDRAW_CORRECTION.test(input.user_message.trim()) && (proposal.action !== "retain" || proposal.corrections.length || proposal.quote || proposal.quote_source !== void 0))
+    throw new Error("withdrawal cannot change the objective or introduce corrections");
+  if (typeof proposal.quote_source === "number" && WITHDRAW_CORRECTION.test(messageAt(proposal.quote_source)?.trim() ?? ""))
+    throw new Error("pending withdrawal cannot change the objective");
+  const ordered = proposal.corrections.map((correction) => {
+    const { quote, source } = correctionSource(correction);
+    const message = messageAt(source);
+    const offset2 = message?.indexOf(quote) ?? -1;
+    if (!message || offset2 < 0) throw new Error("owner quote not found");
+    if (WITHDRAW_CORRECTION.test(message.trim()))
+      throw new Error("withdrawn quote is not a correction");
+    if (proposal.action === "clear") throw new Error("correction for a cleared task");
+    if (proposal.action === "replace" && source !== "current" && (typeof proposal.quote_source !== "number" || source < proposal.quote_source))
+      throw new Error("correction predates the new objective");
+    if (quote.length < 12 && !input.short_corrections)
+      throw new Error("short correction requires client support");
+    if ((quote.length < 12 || WHOLE_TURN_CONSTRAINT.test(message.trim())) && message.trim() !== quote)
+      throw new Error("short correction requires a complete owner message and client support");
+    return { correction, turn: source === "current" ? 3 : source, offset: offset2 };
+  });
+  proposal.corrections = ordered.sort((a, b) => a.turn - b.turn || a.offset - b.offset).map(({ correction }) => correction);
+  return proposal;
+}
+function withdrawalIndex(ownerMessage, previous) {
+  const text2 = ownerMessage.trim();
+  if (!hasConfirmedObjective(previous) || !WITHDRAW_CORRECTION.test(text2) || // Distinct inputs can collapse to the same redaction marker.
+  /\[REDACTED(?:-|\])/i.test(text2) || /[\r\n\u2028\u2029]/.test(text2))
+    return -1;
+  const target = text2.replace(WITHDRAW_CORRECTION, "");
+  const matches = previous.corrections.map(
+    (quote, index) => [quote, '"' + quote + '"', "\u201C" + quote + "\u201D"].includes(target) ? index : -1
+  ).filter((index) => index >= 0);
+  return matches.length === 1 ? matches[0] : -1;
+}
+function explicitSessionCorrectionWithdrawal(ownerMessage, previous) {
+  if (withdrawalIndex(ownerMessage, previous) < 0) return null;
+  return { action: "retain", corrections: [], processed_pending: 0 };
+}
+function explicitSessionConstraint(ownerMessage, previous) {
+  if (!hasConfirmedObjective(previous)) return null;
+  const quote = ownerMessage.trim();
+  if (!WHOLE_TURN_CONSTRAINT.test(quote)) return null;
+  return { action: "retain", corrections: [{ quote, source: "current" }], processed_pending: 0 };
+}
 function explicitSessionCancellation(ownerMessage, previous) {
   const quote = ownerMessage.trim();
   if (!/^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(quote)) return null;
@@ -8922,7 +8988,11 @@ function uncertainSessionContext(previous, hash2, ownerMessage, forceOverflow = 
 }
 function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
   previous = previous === null ? null : SessionContextSchema.parse(previous);
-  const proposal = SessionContextProposalSchema.parse(raw);
+  const proposal = parseSessionContextSelection(raw, {
+    previous,
+    user_message: ownerMessage,
+    short_corrections: true
+  });
   if (previous?.pending_messages.length && proposal.processed_pending !== previous.pending_messages.length) {
     throw new Error("pending owner messages were not acknowledged");
   }
@@ -8940,6 +9010,11 @@ function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
   let objectiveSource = previous?.objective_source ?? null;
   let corrections = [...previous?.corrections ?? []];
   let sources = [...previous?.correction_sources ?? []];
+  const index = withdrawalIndex(ownerMessage, previous);
+  if (index >= 0) {
+    corrections.splice(index, 1);
+    sources.splice(index, 1);
+  }
   if (proposal.action !== "retain") {
     const selected = verify(proposal.quote, proposal.quote_source);
     objective = proposal.action === "replace" ? selected.quote : null;
@@ -8948,7 +9023,8 @@ function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
     sources = [];
   }
   for (const correction of proposal.corrections) {
-    const { quote, hash: hash2 } = typeof correction === "string" ? verify(correction) : verify(correction.quote, correction.source);
+    const { quote, source } = correctionSource(correction);
+    const { hash: hash2 } = verify(quote, source);
     if (corrections.includes(quote)) continue;
     corrections.push(quote);
     sources.push(hash2);
@@ -8968,13 +9044,20 @@ function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
     pending_overflow: false
   });
 }
-var SourceHash, QuoteSource, PENDING_OWNER_TEXT_MAX, SessionContextCapacityError, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, SessionContextCapacityError, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema, WITHDRAW_CORRECTION, WHOLE_TURN_CONSTRAINT;
 var init_session_context = __esm({
   "packages/shared/dist/session-context.js"() {
     "use strict";
     init_zod();
+    init_conversation_context();
     SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
     QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
+    Correction = external_exports.string().min(3).max(240).refine(
+      (quote) => quote.length >= 12 || quote.trim() === quote && new RegExp("\\p{L}", "u").test(quote) && !/[\r\n?？]/u.test(quote) && !isReferenceOnlyTurn(quote) && !/^(?:stop|cancel it|thanks?|thx|hi|hello|approved|done|no (?:thanks?|problem|worries|idea))[!.]*$/i.test(
+        quote
+      ),
+      "short correction must be a substantive constraint"
+    );
     PENDING_OWNER_TEXT_MAX = 1200;
     SessionContextCapacityError = class extends Error {
       constructor() {
@@ -8985,7 +9068,7 @@ var init_session_context = __esm({
       format: external_exports.literal(1),
       objective: external_exports.string().min(12).max(600).nullable(),
       objective_source: SourceHash.nullable(),
-      corrections: external_exports.array(external_exports.string().min(12).max(240)).max(4),
+      corrections: external_exports.array(Correction).max(4),
       correction_sources: external_exports.array(SourceHash).max(4),
       last_message: SourceHash,
       uncertain: external_exports.boolean(),
@@ -9001,7 +9084,9 @@ var init_session_context = __esm({
     SessionContextCaptureRequestSchema = external_exports.object({
       project_id: external_exports.string().uuid().nullable(),
       user_message: external_exports.string().min(1).max(SESSION_CAPTURE_MESSAGE_MAX_CHARS),
-      previous: SessionContextSchema.nullable()
+      previous: SessionContextSchema.nullable(),
+      // Legacy clients reject correction quotes shorter than 12 characters.
+      short_corrections: external_exports.literal(true).optional()
     }).strict();
     SessionContextProposalSchema = external_exports.object({
       action: external_exports.enum(["retain", "replace", "clear"]),
@@ -9014,13 +9099,10 @@ var init_session_context = __esm({
       // Explicit acknowledgement prevents an older/incomplete extractor from
       // silently dropping the saved queue when it only reads the newest turn.
       processed_pending: external_exports.number().int().min(0).max(3).optional(),
-      corrections: external_exports.array(
-        external_exports.union([
-          external_exports.string().min(12).max(240),
-          external_exports.object({ quote: external_exports.string().min(12).max(240), source: QuoteSource }).strict()
-        ])
-      ).max(4)
+      corrections: external_exports.array(external_exports.union([Correction, external_exports.object({ quote: Correction, source: QuoteSource }).strict()])).max(4)
     }).strict();
+    WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
+    WHOLE_TURN_CONSTRAINT = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?)|(?:read|analysis|review)[ -]only)[!.]?$/i;
   }
 });
 
@@ -28094,7 +28176,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.76";
+  cachedAgentVersion = "0.1.77";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29625,7 +29707,7 @@ async function getApi(opts = {}) {
     overlay
   );
   const apiUrl = resolveServiceApiUrl(config2);
-  const level = await captureLevel(void 0, void 0, config2.account_id);
+  const level = await captureLevel(opts.sessionId, void 0, opts.captureAccountId ?? config2.account_id);
   const privateSession = level === "private";
   const readOnlySession = level === "read_only";
   const api = new MemlinApiClient({
@@ -29803,6 +29885,11 @@ var CheckpointRecoveryConflict = class extends Error {
     super("An earlier checkpoint write cannot be reconciled with the saved version");
   }
 };
+var CheckpointInputCapacityError = class extends Error {
+  constructor() {
+    super("Checkpoint input capacity exceeded");
+  }
+};
 var CheckpointJournal = class {
   identity;
   root;
@@ -29918,6 +30005,32 @@ var CheckpointJournal = class {
     });
   }
 };
+var MAX_OWNER_MESSAGES = Math.floor((SESSION_CAPTURE_MESSAGE_MAX_CHARS + 2) / 3);
+function validOwnerMessages(messages, joined) {
+  if (!Array.isArray(messages) || messages.length < 2 || messages.length > MAX_OWNER_MESSAGES)
+    return false;
+  for (const text2 of messages) {
+    if (typeof text2 !== "string" || !text2 || text2 !== text2.trim()) return false;
+  }
+  return messages.join("\n\n") === joined;
+}
+function restoreOwnerMessages(joined, lengths) {
+  if (!Array.isArray(lengths) || lengths.length < 2 || lengths.length > MAX_OWNER_MESSAGES || !lengths.every(
+    (length) => Number.isSafeInteger(length) && length > 0 && length <= joined.length
+  ))
+    throw new Error("Invalid checkpoint message boundaries");
+  let start = 0;
+  const messages = lengths.map((length) => {
+    const end = start + length;
+    if (end > joined.length) throw new Error("Invalid checkpoint message boundaries");
+    const text2 = joined.slice(start, end);
+    start = end + 2;
+    return text2;
+  });
+  if (!validOwnerMessages(messages, joined) || redactSecretShapes(joined).changed)
+    throw new Error("Invalid checkpoint message boundaries");
+  return messages;
+}
 function validSource(value) {
   return value && ["transcript", "boundary", "sha256", "event"].every(
     (key) => typeof value[key] === "string" && /^[a-f0-9]{64}$/.test(value[key])
@@ -29956,7 +30069,9 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     for (const scope of scopes) {
       if (!/^[a-f0-9]{64}$/.test(scope)) return true;
       const route = path15.join(path15.dirname(this.directory), scope);
-      if (!(await fs11.lstat(route)).isDirectory() || (await fs11.readdir(route)).some((name) => name.endsWith(".input")))
+      if (!(await fs11.lstat(route)).isDirectory() || (await fs11.readdir(route)).some(
+        (name) => name.endsWith(".input") || name.endsWith(".uncertain")
+      ))
         return true;
     }
     return false;
@@ -29964,8 +30079,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
     const names = (await fs11.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
-    if (names.length > (suffix === "input" ? 8 : 64))
-      throw new Error("Checkpoint input capacity exceeded");
+    if (names.length > (suffix === "input" ? 9 : 64)) throw new CheckpointInputCapacityError();
     const result = [];
     for (const name of names) {
       if (!new RegExp(`^[a-f0-9]{64}\\.${suffix}$`).test(name))
@@ -29991,10 +30105,9 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async save(record2, suffix) {
     const id = checkpointFingerprint(record2);
     const encoded = JSON.stringify(record2);
-    if (Buffer.byteLength(encoded) > 160 * 1024)
-      throw new Error("Checkpoint input capacity exceeded");
+    if (Buffer.byteLength(encoded) > 160 * 1024) throw new CheckpointInputCapacityError();
     await this.safeDirectory(true);
-    if (suffix === "input") {
+    if (suffix === "input" || suffix === "receipt" && record2.uncertain === true) {
       const index = this.indexDirectory();
       await fs11.mkdir(index, { recursive: true, mode: 448 });
       if (!(await fs11.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
@@ -30013,18 +30126,50 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     await atomicRename(temporary, path15.join(this.directory, `${id}.${suffix}`));
     return id;
   }
-  async pendingInputs() {
-    const records = await this.records("input");
+  async readInputs(suffix) {
+    const records = await this.records(suffix);
     for (const item of records) {
-      if (item.base !== null && !validVersion(item.base) || typeof item.userMessage !== "string" || !item.userMessage.trim() || item.userMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS || typeof item.agentMessage !== "string" || item.agentMessage.length > 700)
+      if (item.base !== null && !validVersion(item.base) || typeof item.userMessage !== "string" || !item.userMessage.trim() || item.userMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS || item.userMessages !== void 0 || typeof item.agentMessage !== "string" || item.agentMessage.length > 700)
         throw new Error("Invalid checkpoint input");
+      if (item.userMessageLengths !== void 0) {
+        item.userMessages = restoreOwnerMessages(item.userMessage, item.userMessageLengths);
+        delete item.userMessageLengths;
+      }
     }
     return records.sort((a, b) => a.source.bytes - b.source.bytes);
+  }
+  async pendingInputs() {
+    return this.readInputs("input");
+  }
+  async deferredInputs() {
+    return this.readInputs("deferred");
+  }
+  // Keep the original immutable, redacted records locally when a legacy
+  // overflow cannot fit the remote checkpoint. They are evidence, never
+  // replay input or a receipt. Keep .input until the checked write succeeds.
+  async defer(inputs) {
+    const prior = await this.deferredInputs();
+    if (new Set([...prior, ...inputs].map((item) => item.id)).size > 64)
+      throw new CheckpointInputCapacityError();
+    if (!inputs.length || stable(await this.pendingInputs()) !== stable(inputs))
+      throw new CheckpointRecoveryConflict();
+    for (const { id } of inputs) {
+      if (!/^[a-f0-9]{64}$/.test(id)) throw new CheckpointRecoveryConflict();
+      const src = path15.join(this.directory, id);
+      await fs11.link(src + ".input", src + ".deferred").catch((error40) => {
+        if (error40.code !== "EEXIST") throw error40;
+      });
+    }
+    const saved = await this.deferredInputs();
+    if (inputs.some(
+      (item) => !saved.some((copy) => copy.id === item.id && stable(copy) === stable(item))
+    ))
+      throw new CheckpointRecoveryConflict();
   }
   async latestReceipt() {
     const records = await this.records("receipt");
     if (records.some(
-      (r) => !validVersion(r) || "followers" in r && (!Array.isArray(r.followers) || r.followers.length > 8 || r.followers.some(
+      (r) => !validVersion(r) || "uncertain" in r && r.uncertain !== true || "followers" in r && (!Array.isArray(r.followers) || r.followers.length > 9 || r.followers.some(
         (id) => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)
       ))
     ))
@@ -30062,7 +30207,15 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     if (!validSource(input.source)) throw new Error("Invalid checkpoint input source");
     const userMessage = redactSecretShapes(input.userMessage).redacted.trim();
     if (!userMessage || userMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
-      throw new Error("Checkpoint input capacity exceeded");
+      throw new CheckpointInputCapacityError();
+    let userMessages;
+    if (input.userMessages !== void 0) {
+      if (!validOwnerMessages(input.userMessages, input.userMessage))
+        throw new Error("Invalid checkpoint message boundaries");
+      userMessages = input.userMessage === userMessage ? [...input.userMessages] : input.userMessages.map((text2) => redactSecretShapes(text2).redacted);
+      if (!validOwnerMessages(userMessages, userMessage))
+        throw new Error("Invalid redacted checkpoint message boundaries");
+    }
     const agentMessage = redactSecretShapes(input.agentMessage).redacted.slice(0, 700);
     const pending = await this.pendingInputs();
     const receipt = await this.latestReceipt();
@@ -30072,33 +30225,51 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     }
     const existing = pending.find((item) => stable(item.source) === stable(input.source)) ?? (pending.at(-1)?.source.event === input.source.event ? pending.at(-1) : void 0);
     if (existing) {
-      if (existing.userMessage !== userMessage) throw new CheckpointRecoveryConflict();
+      if (existing.userMessage !== userMessage || existing.userMessages && stable(existing.userMessages) !== stable(userMessages))
+        throw new CheckpointRecoveryConflict();
       return { id: existing.id, fresh: false };
     }
-    if (pending.length >= 8) throw new Error("Checkpoint input capacity exceeded");
+    if (pending.length >= 9 || pending.length >= 8 && !explicitSessionCancellation(userMessages?.[0] ?? userMessage, null))
+      throw new CheckpointInputCapacityError();
     const base = receipt ? { documentId: receipt.documentId, version: receipt.version } : null;
     return {
       id: await this.save(
-        { format: 1, identity: this.identity, ...input, userMessage, agentMessage, base },
+        {
+          format: 1,
+          identity: this.identity,
+          source: input.source,
+          userMessage,
+          ...userMessages ? { userMessageLengths: userMessages.map((text2) => text2.length) } : {},
+          agentMessage,
+          base
+        },
         "input"
       ),
       fresh: true
     };
   }
-  async confirm(version3, source, ids, followers = []) {
+  async confirm(version3, source, ids, followers = [], uncertain = false) {
     if (!validVersion(version3) || !validSource(source))
       throw new Error("Invalid checkpoint input confirmation");
-    await this.save(
+    const receiptId = await this.save(
       {
         format: 1,
         identity: this.identity,
         documentId: version3.documentId,
         version: version3.version,
+        ...uncertain ? { uncertain: true } : {},
         ...followers.length ? { followers } : {},
         source
       },
       "receipt"
     );
+    if (uncertain)
+      await fs11.writeFile(path15.join(this.directory, receiptId + ".uncertain"), "", {
+        flag: "wx",
+        mode: 384
+      }).catch((error40) => {
+        if (error40.code !== "EEXIST") throw error40;
+      });
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
       await fs11.unlink(path15.join(this.directory, `${id}.input`)).catch((error40) => {
@@ -30113,6 +30284,11 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     const receipts = (await this.records("receipt")).sort(
       (a, b) => b.version - a.version || b.source.bytes - a.source.bytes
     );
+    for (const old of receipts) {
+      if (old.uncertain && old.version < version3.version)
+        await fs11.unlink(path15.join(this.directory, old.id + ".uncertain")).catch(() => {
+        });
+    }
     for (const old of receipts.slice(8))
       await fs11.unlink(path15.join(this.directory, `${old.id}.receipt`)).catch(() => {
       });
@@ -36078,6 +36254,7 @@ import path24 from "node:path";
 
 // packages/plugin-core/src/continuity.ts
 init_dist();
+init_workspace_binding();
 
 // packages/plugin-core/src/pending-bundle.ts
 init_atomic_rename();
@@ -36087,6 +36264,7 @@ import { promises as fs18 } from "node:fs";
 import path25 from "node:path";
 import os20 from "node:os";
 var COMPACT_RECALL_GUIDANCE = "Partial context. Missing objective, corrections or evidence? Use memlin_search_memory per topic in this project, then memlin_get_document. Denied/unavailable \u2260 empty.";
+var PROTECTED_CHECKPOINT_MESSAGE = "The saved session memory was rejected, archived or superseded. Memlin will not overwrite it. Do not resume a task from earlier messages or project activity. Follow the latest explicit owner instructions. To resume saving progress, start a new session and restate the current objective.";
 var PENDING_BUNDLE_MAX_AGE_MS = 10 * 60 * 1e3;
 function handoffCwd(fallback) {
   const raw = process.env.MEMLIN_RESOLVE_CWD?.trim();
@@ -36143,13 +36321,18 @@ async function writePendingBundle(bundle) {
     process.env.MEMLIN_RESOLVE_NONCE
   );
   const isCanonical = path25.resolve(file2) === path25.resolve(canonicalFile);
+  const inlineOnly = isCanonical && !!process.env.MEMLIN_RESOLVE_NONCE && !!bundle.session_id && bundle.hook_render?.complete === false && !bundle.stale && !bundle.checkpoint_key && !bundle.audit_id;
+  if ((bundle.hook_render?.project_only || bundle.hook_render?.checkpoint_protected) && !inlineOnly)
+    return;
   const parent = path25.dirname(file2);
   await fs18.mkdir(parent, { recursive: true, mode: 448 });
   if (isCanonical) await fs18.chmod(parent, 448);
   const tmp = `${file2}.${process.pid}.tmp`;
-  await fs18.writeFile(tmp, JSON.stringify(bundle), { encoding: "utf8", mode: 384 });
+  const stored = inlineOnly ? { ...bundle, task: "", session_id: null, inline_only: true } : bundle;
+  await fs18.writeFile(tmp, JSON.stringify(stored), { encoding: "utf8", mode: 384 });
   await atomicRename(tmp, file2);
   await fs18.chmod(file2, 384);
+  if (inlineOnly) return;
   if (isCanonical) {
     const indexFile = pendingBundleTurnIndexPath(
       bundle.cwd,
@@ -36218,6 +36401,57 @@ ${rendered}
 
 // packages/plugin-core/src/continuity.ts
 var CONTINUITY_WINDOW_MS = 10 * 60 * 1e3;
+async function directResolveCheckpoint(scope) {
+  try {
+    const { host, cwd, sessionId, serviceUrl, userId, accountId, projectId, authSubject } = scope;
+    if (hasCaptureGap(host, sessionId)) return null;
+    const [level, pin] = await Promise.all([
+      captureLevel(sessionId, Date.now(), accountId),
+      findWorkspaceBinding(cwd)
+    ]);
+    const workspace = pin ? [pin.workspaceRoot, pin.binding.account_id, pin.binding.project_id] : null;
+    let authRevision = null;
+    if (authSubject) {
+      const [config2, token] = await Promise.all([readConfig(), readPersistedToken()]);
+      if (!config2 || config2.user_id !== userId || config2.auth0_sub !== authSubject || resolveServiceApiUrl(config2) !== serviceUrl || !token || !(token.expires_at > Date.now()) || !configMatchesAccessToken(config2, token.access_token)) return null;
+      authRevision = [config2.account_id, config2.project_id];
+    }
+    let receipt = null;
+    let boundary = null;
+    let generation = null;
+    if (sessionId) {
+      boundary = await currentCaptureBoundary(sessionId);
+      generation = readContextGeneration({ cwd, host, session_id: sessionId });
+      if (!generation) return null;
+      const identity = { serviceUrl, userId, accountId, projectId: projectId ?? null, sessionId, captureBoundary: boundary };
+      const inputs = new CheckpointInputJournal(identity);
+      if (projectId === void 0 && await inputs.sessionHasPending()) return null;
+      const [pending, writes, latest] = await Promise.all([
+        inputs.pendingInputs(),
+        new CheckpointJournal(identity).pending(),
+        inputs.latestReceipt()
+      ]);
+      if (pending.length || writes.length || latest?.uncertain) return null;
+      if (latest) receipt = { documentId: latest.documentId, version: latest.version };
+    }
+    return {
+      key: checkpointFingerprint([scope, authRevision, workspace, level, boundary, generation, receipt]),
+      level,
+      sessionId,
+      receipt,
+      boundary
+    };
+  } catch {
+    return null;
+  }
+}
+function directCheckpointMatches(checkpoint, working) {
+  const { sessionId, receipt } = checkpoint;
+  if (working !== void 0 && !Array.isArray(working)) return false;
+  if (!working?.length) return !receipt;
+  const item = working[0];
+  return !!sessionId && working.length === 1 && item?.citation?.path === `sessions/${sessionId}/working.md` && typeof item.body === "string" && !!item.body.trim() && (!receipt || item.id === receipt.documentId && (item.citation.version_number ?? 0) >= receipt.version);
+}
 function bundleHasContinuityContent(bundle) {
   const claims = bundle.claim_guardrails;
   return Boolean(bundle.primary_skill) || bundle.supporting_skills.length > 0 || bundle.memory.length > 0 || bundle.goals.length > 0 || bundle.schemas.length > 0 || (bundle.decisions?.length ?? 0) > 0 || (bundle.required_core?.length ?? 0) > 0 || (bundle.pinned?.length ?? 0) > 0 || (bundle.session_working?.length ?? 0) > 0 || (bundle.open_threads?.length ?? 0) > 0 || (bundle.pack_context?.length ?? 0) > 0 || (claims?.approved.length ?? 0) > 0 || (claims?.blocked.length ?? 0) > 0 || (claims?.competitor_facts.length ?? 0) > 0;
@@ -36280,6 +36514,14 @@ async function recordSessionFeature(identity, active2) {
 
 // packages/plugin-core/src/stop-handler.ts
 init_dist();
+var CheckpointProjectOnlyError = class extends CheckpointRecoveryConflict {
+  constructor(reason) {
+    super();
+    this.reason = reason;
+    this.message = "Queued owner input capture is unconfirmed";
+  }
+  reason;
+};
 var ProtectedCheckpointError = class extends Error {
   constructor() {
     super("Working memory is rejected, archived or superseded");
@@ -36390,7 +36632,7 @@ function buildWorkingMemoryContent(input) {
         );
       }
     }
-    const renderHistory = !captured.uncertain || !captured.pending_messages?.length;
+    const renderHistory = !captured.uncertain || !captured.pending_overflow && !captured.pending_messages?.length;
     if (captured.objective && renderHistory) {
       lines.push(
         captured.uncertain ? "## Earlier objective (unconfirmed)" : "## Owner objective",
@@ -36478,6 +36720,7 @@ async function writeSessionWorkingMemory(api, input) {
   const enqueued = input.inputs && !input.replayOnly ? await input.inputs.enqueue({
     source: input.source,
     userMessage: input.userMessage,
+    userMessages: input.userMessages,
     agentMessage: checkpointAgentText(input.agentMessage)
   }) : null;
   let queued = await input.inputs?.pendingInputs() ?? [];
@@ -36551,6 +36794,7 @@ async function writeSessionWorkingMemory(api, input) {
     }
   }
   const custom3 = previous?.metadata?.custom;
+  const priorState = custom3?.session_context === void 0 ? null : SessionContextSchema.parse(custom3.session_context);
   const ids = custom3?.checkpoint_input_ids;
   if (input.inputs && previous && Array.isArray(ids)) {
     const alreadySaved = queued.filter((item) => ids.includes(item.id));
@@ -36567,7 +36811,8 @@ async function writeSessionWorkingMemory(api, input) {
         { documentId: previous.id, version: previous.version_number },
         source,
         alreadySaved.map((item) => item.id),
-        followers
+        followers,
+        priorState?.uncertain
       );
       queued = remaining2;
     }
@@ -36577,9 +36822,16 @@ async function writeSessionWorkingMemory(api, input) {
     await input.inputs.confirm(
       receipt,
       input.source,
-      queued.map((item) => item.id)
+      queued.map((item) => item.id),
+      [],
+      priorState?.uncertain
     );
-    return { status: "unchanged", documentId: previous.id, version: previous.version_number };
+    return {
+      status: "unchanged",
+      documentId: previous.id,
+      version: previous.version_number,
+      ...priorState?.uncertain ? { uncertain: true } : {}
+    };
   }
   if (receipt?.source.event === input.source?.event && receipt && previous && (receipt.documentId !== previous.id || receipt.version !== previous.version_number))
     throw new CheckpointRecoveryConflict();
@@ -36599,6 +36851,8 @@ async function writeSessionWorkingMemory(api, input) {
       await input.inputs.rememberBaseline(first, head);
       anchored = true;
     }
+    if (head && !anchored && input.verifiedInputIds && queued.every((item) => !item.base))
+      throw new CheckpointProjectOnlyError("checkpoint_unanchored");
   }
   for (const item of queued) {
     const current3 = anchored && !item.base && (item.id === first?.id || input.verifiedInputIds && first && item.source.bytes > first.source.bytes && item.source.transcript === first.source.transcript && item.source.boundary === first.source.boundary) || enqueued?.fresh && item.id === enqueued.id || receipt && receipt.documentId === previous?.id && receipt.version === previous.version_number && receipt.followers?.includes(item.id);
@@ -36606,11 +36860,12 @@ async function writeSessionWorkingMemory(api, input) {
       throw new CheckpointRecoveryConflict();
   }
   await assertWritable();
-  let sessionContext = custom3?.session_context === void 0 ? null : SessionContextSchema.parse(custom3.session_context);
-  if (input.restart) sessionContext = null;
+  let sessionContext = input.restart ? null : priorState;
   const before = sessionContext;
   let retained = !!before?.objective && !before.uncertain;
-  const turns = queued.length ? queued.map((item) => item.userMessage) : [redactSecretShapes(input.userMessage).redacted.trim()];
+  const turns = queued.length ? queued.flatMap((item) => item.userMessages ?? [item.userMessage]) : (input.userMessages ?? [input.userMessage]).map(
+    (text2) => redactSecretShapes(text2).redacted.trim()
+  );
   const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
   const hashMessage = (text2) => createHash6("sha256").update(text2).digest("hex");
   let cancelled = !input.restart && previous?.content.split("\n")[4] === "- task_state: cancelled" && !sessionContext?.objective;
@@ -36628,69 +36883,153 @@ async function writeSessionWorkingMemory(api, input) {
     afterClear = i + 1;
     cancelled = true;
   }
-  const remaining = turns.slice(afterClear);
-  const overflow = !!input.inputs && sessionContext?.pending_overflow === true;
-  const evidence = overflow ? remaining.filter((text2) => !isReference(text2)) : [];
-  const current2 = overflow && evidence.length === 1 && !isReference(remaining.at(-1) ?? "") ? remaining.at(-1) : null;
-  const ownerMessage = overflow ? current2 ?? "" : remaining.join("\n\n");
-  if (input.inputs && ownerMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
-    throw new Error("Checkpoint input capacity exceeded");
-  const messageHash = hashMessage(ownerMessage);
-  const referenceOnly = overflow ? !current2 : remaining.every(isReference);
-  const recoverablePending = sessionContext?.uncertain && sessionContext.pending_messages.length > 0 && !sessionContext.pending_overflow;
-  const previousContent = cancelled || input.restart ? void 0 : previous?.content;
-  if ((!cancelled || !referenceOnly) && api.captureSessionContext && (recoverablePending || !referenceOnly && sessionContext?.last_message !== messageHash)) {
+  let remaining = turns.slice(afterClear);
+  let changedConstraint = false;
+  const applyConstraint = (turn) => {
+    const direct = explicitSessionCorrectionWithdrawal(turn, sessionContext) ?? explicitSessionConstraint(turn, sessionContext);
+    if (!direct) return false;
     try {
-      if (ownerMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
-        throw new Error("owner message exceeds capture envelope");
-      const result2 = await api.captureSessionContext(
-        {
-          project_id: input.projectId,
-          user_message: ownerMessage,
-          previous: sessionContext
-        },
-        { ...callOpts, signal: AbortSignal.any([signal, AbortSignal.timeout(5e3)]) }
-      );
-      if (result2.skipped) throw new Error("objective capture unavailable");
-      const proposal = SessionContextProposalSchema.parse(result2.proposal);
-      if (overflow && proposal.corrections.some((item) => typeof item !== "string" && item.source !== "current"))
-        throw new SessionContextCapacityError();
-      sessionContext = applySessionContextProposal(
-        sessionContext,
-        proposal,
-        ownerMessage,
-        messageHash
-      );
-      const action = proposal.action;
-      retained &&= action === "retain" && sessionContext.corrections.length === before?.corrections.length;
-      cancelled = action === "clear" || cancelled && action === "retain";
+      sessionContext = applySessionContextProposal(sessionContext, direct, turn, hashMessage(turn));
     } catch (error40) {
-      if (isCaptureRefusal(error40)) throw error40;
-      sessionContext = uncertainSessionContext(
-        sessionContext,
-        messageHash,
-        referenceOnly ? null : ownerMessage,
-        error40 instanceof SessionContextCapacityError
-      );
+      if (input.inputs && error40 instanceof SessionContextCapacityError)
+        throw new CheckpointProjectOnlyError("checkpoint_context_capacity");
+      throw error40;
+    }
+    retained = false;
+    changedConstraint = true;
+    return true;
+  };
+  while (remaining.length) {
+    const next = remaining.findIndex((turn2) => !isReference(turn2));
+    if (next < 0) break;
+    const turn = remaining[next];
+    if (!applyConstraint(turn)) break;
+    remaining = remaining.slice(next + 1);
+  }
+  const groups = [];
+  if (!sessionContext?.pending_overflow && remaining.some(isSessionConstraintTurn)) {
+    for (const turn of remaining) {
+      if (isReference(turn)) continue;
+      const group = groups.at(-1);
+      if (group && isSessionConstraintTurn(turn)) group.constraints.push(turn);
+      else groups.push({ messages: [turn], constraints: [] });
     }
   }
-  signal.throwIfAborted();
+  const batchTooLarge = !!input.inputs && (remaining.join("\n\n").length > SESSION_CAPTURE_MESSAGE_MAX_CHARS || groups.length > 3);
+  if (batchTooLarge && !sessionContext?.pending_overflow)
+    sessionContext = uncertainSessionContext(
+      sessionContext,
+      hashMessage(remaining[0]),
+      null,
+      true
+    );
+  const overflow = !!input.inputs && sessionContext?.pending_overflow === true;
+  const evidence = overflow ? remaining.filter((text2) => !isReference(text2)) : [];
+  const overflowState = sessionContext;
+  const collect = (messages) => {
+    let pending = overflowState;
+    let fits = true;
+    for (const text2 of messages) {
+      const hash2 = hashMessage(text2);
+      const next = uncertainSessionContext(pending, hash2, text2);
+      const index = next.pending_sources.indexOf(hash2);
+      if (next.pending_messages[index] !== text2) fits = false;
+      else pending = next;
+    }
+    return { pending, fits };
+  };
+  const buffered = overflow ? collect(evidence) : null;
+  const deferred = !!buffered && !buffered.fits && !!input.verifiedInputIds && (queued.length > 1 || !!input.replayOnly);
+  const current2 = overflow && evidence.length === 1 && !isReference(remaining.at(-1) ?? "") ? remaining.at(-1) : null;
+  const referenceOnly = overflow ? !current2 : remaining.every(isReference);
+  const recoverablePending = sessionContext?.uncertain && sessionContext.pending_messages.length > 0 && !sessionContext.pending_overflow;
+  const segments = !overflow && groups.length ? groups : [{ messages: overflow ? [current2 ?? ""] : remaining, constraints: [] }];
+  const captureSignal = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
+  for (const [index, segment] of segments.entries()) {
+    const ownerMessage = segment.messages.join("\n\n");
+    const messageHash = hashMessage(ownerMessage);
+    const references = segment.messages.every(isReference);
+    if ((!cancelled || !references) && api.captureSessionContext && (index === 0 && recoverablePending || !references && sessionContext?.last_message !== messageHash)) {
+      if (index) await assertWritable();
+      captureSignal.throwIfAborted();
+      try {
+        if (ownerMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
+          throw new Error("owner message exceeds capture envelope");
+        const result2 = await api.captureSessionContext(
+          {
+            project_id: input.projectId,
+            user_message: ownerMessage,
+            previous: sessionContext,
+            short_corrections: true
+          },
+          { ...callOpts, signal: captureSignal }
+        );
+        captureSignal.throwIfAborted();
+        if (result2.skipped) throw new Error("objective capture unavailable");
+        const proposal = SessionContextProposalSchema.parse(result2.proposal);
+        if (overflow && proposal.corrections.some((item) => typeof item !== "string" && item.source !== "current"))
+          throw new SessionContextCapacityError();
+        sessionContext = applySessionContextProposal(
+          sessionContext,
+          proposal,
+          ownerMessage,
+          messageHash
+        );
+        const action = proposal.action;
+        retained &&= action === "retain" && sessionContext.corrections.length === before?.corrections.length;
+        cancelled = action === "clear" || cancelled && action === "retain";
+      } catch (error40) {
+        const failure = error40;
+        if (isCaptureRefusal(error40) || failure?.status === 401 || failure?.status === 403 || /^session_context_(?:deadline|unavailable)_(?:auth|scope|policy)$/.test(
+          failure?.code ?? ""
+        ))
+          throw error40;
+        sessionContext = uncertainSessionContext(
+          sessionContext,
+          messageHash,
+          references ? null : ownerMessage,
+          error40 instanceof SessionContextCapacityError
+        );
+      }
+    }
+    signal.throwIfAborted();
+    if (segment.constraints.length || index + 1 < segments.length) {
+      if (!api.captureSessionContext || sessionContext?.uncertain || segment.constraints.length && !sessionContext?.objective)
+        throw new CheckpointProjectOnlyError("checkpoint_extraction_unavailable");
+      for (const turn of segment.constraints)
+        if (!applyConstraint(turn))
+          throw new CheckpointProjectOnlyError("checkpoint_extraction_unavailable");
+    }
+  }
   if (input.restart && (sessionContext?.uncertain || !cancelled && !sessionContext?.objective))
     throw new Error("A new owner objective or cancellation is required");
   const unprocessed = overflow && sessionContext?.uncertain;
   if (input.inputs && sessionContext?.uncertain) {
-    if (!unprocessed || !before) throw new Error("Queued owner input capture is unconfirmed");
-    sessionContext = before;
-    for (const text2 of evidence) {
-      const hash2 = hashMessage(text2);
-      sessionContext = uncertainSessionContext(sessionContext, hash2, text2);
-      const index = sessionContext.pending_sources.indexOf(hash2);
-      if (sessionContext.pending_messages[index] !== text2)
-        throw new Error("Queued owner input capture is unconfirmed");
+    if (!unprocessed || !buffered || !overflowState)
+      throw new CheckpointProjectOnlyError("checkpoint_extraction_unavailable");
+    sessionContext = buffered.pending;
+    if (!buffered.fits) {
+      if (!deferred) throw new CheckpointProjectOnlyError("checkpoint_context_capacity");
+      await assertWritable();
+      try {
+        await input.inputs.defer(queued);
+      } catch (error40) {
+        if (error40 instanceof CheckpointInputCapacityError)
+          throw new CheckpointProjectOnlyError("checkpoint_input_capacity");
+        throw error40;
+      }
+      sessionContext = overflowState;
+      for (let i = evidence.length - 1; i >= 0; i--) {
+        const suffix = collect(evidence.slice(i));
+        if (!suffix.fits) break;
+        sessionContext = suffix.pending;
+      }
+      sessionContext = { ...sessionContext, last_message: hashMessage(evidence.at(-1)) };
     }
   }
+  const previousContent = cancelled || input.restart || changedConstraint ? void 0 : previous?.content;
   let retainedReport = retained && !sessionContext?.uncertain ? priorReport(previousContent) : null;
-  if (referenceOnly && !cancelled && !input.restart && !recoverablePending) {
+  if (referenceOnly && !changedConstraint && !cancelled && !input.restart && !recoverablePending) {
     for (const item of queued.slice(0, -1)) {
       if (!item.agentMessage.endsWith("\u2026"))
         retainedReport = progressExcerpt(item.agentMessage) ?? retainedReport;
@@ -36699,9 +37038,9 @@ async function writeSessionWorkingMemory(api, input) {
   const content = buildWorkingMemoryContent({
     retainedReport,
     sessionId: input.sessionId,
-    task: unprocessed ? null : [...remaining].reverse().find((turn) => !isReference(turn)) ?? null,
+    task: unprocessed ? null : [...segments.at(-1).messages].reverse().find((turn) => !isReference(turn)) ?? null,
     userMessage: input.userMessage,
-    agentMessage: unprocessed ? void 0 : input.agentMessage,
+    agentMessage: unprocessed || changedConstraint ? void 0 : input.agentMessage,
     cancelled,
     previousContent: unprocessed ? void 0 : previousContent,
     updatedAt: input.updatedAt,
@@ -36709,13 +37048,21 @@ async function writeSessionWorkingMemory(api, input) {
   });
   const withoutTime = (body) => body.replace(/^- updated_at:.*$/m, "");
   if (previous && withoutTime(content) === withoutTime(previous.content) && checkpointFingerprint(sessionContext) === checkpointFingerprint(custom3?.session_context ?? null)) {
+    await assertWritable();
     if (input.inputs)
       await input.inputs.confirm(
         { documentId: previous.id, version: previous.version_number },
         input.source,
-        queued.map((item) => item.id)
+        queued.map((item) => item.id),
+        [],
+        sessionContext?.uncertain
       );
-    return { status: "unchanged", documentId: previous.id, version: previous.version_number };
+    return {
+      status: "unchanged",
+      documentId: previous.id,
+      version: previous.version_number,
+      ...sessionContext?.uncertain ? { uncertain: true } : {}
+    };
   }
   signal.throwIfAborted();
   const nextCustom = input.restart ? {} : { ...custom3 };
@@ -36757,9 +37104,16 @@ async function writeSessionWorkingMemory(api, input) {
     await input.inputs.confirm(
       { documentId: result.document_id, version: result.version_number },
       input.source,
-      queued.map((item) => item.id)
+      queued.map((item) => item.id),
+      [],
+      sessionContext?.uncertain
     );
-  return { status: "written", documentId: result.document_id, version: result.version_number };
+  return {
+    status: "written",
+    documentId: result.document_id,
+    version: result.version_number,
+    ...sessionContext?.uncertain ? { uncertain: true } : {}
+  };
 }
 async function checkpointDeliveryState(identity) {
   const inputs = new CheckpointInputJournal(identity);
@@ -36768,7 +37122,7 @@ async function checkpointDeliveryState(identity) {
     new CheckpointJournal(identity).pending(),
     inputs.latestReceipt()
   ]);
-  if (pending.length || writes.length || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
+  if (pending.length || writes.length || receipt?.uncertain || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
     return null;
   return {
     key: checkpointFingerprint([inputs.identity, receipt?.documentId, receipt?.version]),
@@ -36794,7 +37148,7 @@ async function recoverBeforeResolve(ctx, identity, opts) {
   const latest = pending.at(-1);
   if (!latest) {
     if ((await journal.pending()).length) throw new CheckpointRecoveryConflict();
-    return null;
+    if (!(await inputs.latestReceipt())?.uncertain) return null;
   }
   if (!opts.confirmedRoute || !opts.transcriptPath || ctx.privateSession || ctx.readOnlySession || ctx.config.user_id !== identity.userId || resolveServiceApiUrl(ctx.config) !== identity.serviceUrl)
     throw new CheckpointRecoveryConflict();
@@ -36810,6 +37164,10 @@ async function recoverBeforeResolve(ctx, identity, opts) {
     if (sources.some((src, i) => i > 0 && src.bytes < sources[i - 1].bytes))
       throw new CheckpointRecoveryConflict();
     await verifyCaptureSources(opts.transcriptPath, sessionId, sources, opts.signal);
+    if (!latest) {
+      if (!receipt?.uncertain) throw new CheckpointRecoveryConflict();
+      throw new CheckpointProjectOnlyError("checkpoint_context_capacity");
+    }
     const scope = opts.resolveScope;
     let priorRead = null;
     if (scope && !receipt && pending[0]?.base === null && !(await journal.pending()).length) {
@@ -36838,7 +37196,7 @@ async function recoverBeforeResolve(ctx, identity, opts) {
         );
     }
     opts.signal.throwIfAborted();
-    return await writeSessionWorkingMemory(ctx.api, {
+    const recovered = await writeSessionWorkingMemory(ctx.api, {
       sessionId,
       accountId,
       projectId,
@@ -36857,6 +37215,8 @@ async function recoverBeforeResolve(ctx, identity, opts) {
       },
       signal: opts.signal
     });
+    if (recovered.uncertain) throw new CheckpointProjectOnlyError("checkpoint_context_capacity");
+    return recovered;
   } catch (error40) {
     await isolateDeniedTurn(error40, sessionId, accountId, opts.transcriptPath);
     throw error40;
@@ -37987,6 +38347,51 @@ function compileBundle(result, parsedTask, agent, options2 = {}) {
   return out.join("\n") + "\n";
 }
 var CLAUDE_HOOK_BODY_MAX_BYTES = 8e3;
+function compileCheckpointProjectGuidance(result, host, reason) {
+  const {
+    required_core: core = [],
+    pinned: pins = [],
+    required_core_status: status,
+    session_working: working = []
+  } = result.bundle;
+  const empty2 = (values) => Array.isArray(values) && values.length === 0;
+  if (result.context_policy === "reference_only" || !empty2(working) || !Array.isArray(core) || !Array.isArray(pins) || !(core.length || pins.length) || status?.complete !== true || !empty2(status.missing_ids) || !empty2(status.errors))
+    return null;
+  const docs = [...core, ...pins];
+  const ids = new Set(docs.map((item) => item?.id));
+  if (ids.size !== docs.length || docs.some(
+    (item) => !item || typeof item.id !== "string" || !item.id.trim() || typeof item.body !== "string" || !item.body.trim() || typeof item.citation?.path !== "string" || !item.citation.path.trim() || !Number.isSafeInteger(item.citation.version_number) || item.citation.version_number < 1 || "memory_type" in item && item.memory_type === "working" || /(?:^|\/)sessions\/[^/]+\/working\.md$/i.test(item.citation.path)
+  ))
+    return null;
+  const exact = (values, expected) => Array.isArray(values) && values.length === expected.size && new Set(values).size === values.length && values.every((id) => expected.has(id));
+  const required2 = new Set(core.map((item) => item.id));
+  if (!exact(status.expected_ids, required2) || !exact(status.delivered_ids, required2)) return null;
+  if (pins.length || status.pin_expected_ids !== void 0 || status.pin_delivered_ids !== void 0 || status.pin_missing_ids !== void 0) {
+    const expected = new Set(status.pin_expected_ids);
+    if (!empty2(status.pin_missing_ids) || !exact(status.pin_expected_ids, expected) || !exact(status.pin_delivered_ids, expected) || [...expected].some((id) => !ids.has(id)) || pins.some((item) => !expected.has(item.id)))
+      return null;
+  }
+  const explanations = {
+    checkpoint_unanchored: "The previous checkpoint version could not be verified.",
+    checkpoint_context_capacity: "The pending messages exceed the checkpoint context limit.",
+    checkpoint_extraction_unavailable: "The current objective could not be verified.",
+    checkpoint_input_capacity: "The pending message queue is full."
+  };
+  const rendered = [
+    "# Project guidance only. Conversation recovery is incomplete.",
+    explanations[reason],
+    "An earlier task may have changed or been cancelled. Never infer an objective or approval from these rules or from past activity. Follow the latest explicit owner instructions. If unclear, ask for the current objective.",
+    COMPACT_RECALL_GUIDANCE,
+    ...core.length ? [renderRequiredCore(core, status)] : [],
+    ...pins.length ? [renderPinned(pins)] : []
+  ].join("\n");
+  const envelope = buildInlineDeliveryEnvelope({
+    rendered,
+    hook_render: { complete: false, fitted: false }
+  });
+  const limit = host === "codex" ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES : CLAUDE_HOOK_BODY_MAX_BYTES;
+  return Buffer.byteLength(envelope, "utf8") <= limit ? rendered : null;
+}
 function compileClaudeHookBundle(result, task) {
   return fitHookBundle(result, task, "claude-code", CLAUDE_HOOK_BODY_MAX_BYTES);
 }
@@ -38252,9 +38657,10 @@ async function serveStaleBundle(opts) {
 async function main() {
   const startedAt = Date.now();
   const host = "antigravity";
-  const sessionId = process.env.MEMLIN_SESSION_ID ?? null;
   const turnId = process.env.MEMLIN_TURN_ID ?? null;
   const hookOutFile = process.env.MEMLIN_RESOLVE_OUT ?? null;
+  const native = host === "codex" ? process.env.CODEX_THREAD_ID : host === "claude-code" ? process.env.CLAUDE_CODE_SESSION_ID : void 0;
+  const sessionId = (hookOutFile ? "" : native?.trim()) || process.env.MEMLIN_SESSION_ID?.trim() || null;
   const contextGeneration = process.env.MEMLIN_CONTEXT_GENERATION !== void 0 ? process.env.MEMLIN_CONTEXT_GENERATION || null : readContextGeneration({ cwd: handoffCwd(runtimeCwd()), host, session_id: sessionId });
   const deadlineMsRaw = Number(process.env.MEMLIN_RESOLVE_DEADLINE_MS);
   const deadlineMs = Number.isFinite(deadlineMsRaw) && deadlineMsRaw > 0 ? deadlineMsRaw : null;
@@ -38271,8 +38677,8 @@ async function main() {
   }
   const checkpointHook = !!hookOutFile;
   const cwd = checkpointHook ? handoffCwd(runtimeCwd()) : runtimeCwd();
-  const incomplete = async () => {
-    const rendered = INCOMPLETE_CHECKPOINT_MESSAGE;
+  const incomplete = async (guidance) => {
+    const rendered = guidance?.rendered ?? INCOMPLETE_CHECKPOINT_MESSAGE;
     if (hookOutFile)
       await writePendingBundle({
         context_generation: contextGeneration,
@@ -38281,7 +38687,11 @@ async function main() {
         host,
         session_id: sessionId,
         rendered,
-        hook_render: { complete: false, fitted: false },
+        hook_render: {
+          complete: false,
+          fitted: false,
+          ...guidance ? guidance.projectOnly ? { project_only: true } : { checkpoint_protected: true } : {}
+        },
         audit_id: null,
         completed_at: Date.now(),
         latency_ms: Date.now() - startedAt,
@@ -38291,7 +38701,7 @@ async function main() {
     exitCli(0);
   };
   if (hasCaptureGap(host, sessionId)) return incomplete();
-  const ctx = await getApi({ cwd });
+  const ctx = await getApi({ cwd, sessionId });
   if (!ctx) {
     console.error("memlin: not configured. Run `memlin login` first.");
     exitCli(1);
@@ -38301,6 +38711,7 @@ async function main() {
   let projectId;
   let accountOverride = null;
   let confirmedRoute = false;
+  let unambiguousProject = false;
   let projectServerFailure;
   let bindingSource;
   if (parsed.project !== void 0) {
@@ -38312,6 +38723,7 @@ async function main() {
     const hazard = accountBindingHazard(resolved, { allowMismatch: allowAccountMismatch() });
     if (checkpointHook && hazard === "block") return incomplete();
     confirmedRoute = checkpointRouteConfirmed(resolved, workspaceBound && !config2.project_id);
+    unambiguousProject = confirmedRoute && hazard === "none" && !!projectId && (!workspaceBound || config2.account_id === resolved.account_id && (!config2.project_id || config2.project_id === projectId));
     if (checkpointHook && !projectId && workspaceBound && !confirmedRoute) return incomplete();
     projectServerFailure = resolved.server_failure;
     bindingSource = resolved.reason === "git-remote" ? "git_remote" : resolved.reason === "local-path" ? "local_path" : resolved.reason === "config" ? workspaceBound ? "workspace_pin" : "startup_default" : gitRemote ? "unresolved" : "account_scope";
@@ -38340,7 +38752,56 @@ async function main() {
   let captureBoundary;
   let delivery = null;
   const serviceUrl = resolveServiceApiUrl(config2);
-  if (sessionId) {
+  const verifiedGuidance = async (scope, error40) => {
+    if (!unambiguousProject || !scope.projectId || !scope.captureBoundary || ctx.privateSession || ctx.readOnlySession || !process.env.MEMLIN_RESOLVE_NONCE)
+      return null;
+    const inputs = new CheckpointInputJournal(scope);
+    const writes = new CheckpointJournal(scope);
+    const snapshot = async () => {
+      const [current2, queued, prepared, receipt] = await Promise.all([
+        getApi({ cwd }),
+        inputs.pendingInputs(),
+        writes.pending(),
+        inputs.latestReceipt()
+      ]);
+      const uncertain = error40 instanceof CheckpointProjectOnlyError && error40.reason === "checkpoint_context_capacity" && receipt?.uncertain === true && receipt.source.boundary === scope.captureBoundary;
+      if (!current2 || current2.privateSession || current2.readOnlySession || current2.workspaceRoot !== ctx.workspaceRoot || current2.config.account_id !== config2.account_id || current2.config.project_id !== config2.project_id || current2.config.user_id !== scope.userId || current2.config.auth0_sub !== config2.auth0_sub || resolveServiceApiUrl(current2.config) !== serviceUrl || !queued.length && !uncertain || prepared.length || await captureLevel(scope.sessionId, Date.now(), scope.accountId) || await currentCaptureBoundary(scope.sessionId) !== scope.captureBoundary || hasCaptureGap(host, scope.sessionId) || !contextGenerationMatches({ cwd, host, session_id: scope.sessionId }, contextGeneration))
+        return null;
+      const remotes = detectGitRemotes(cwd);
+      if (gitRemote && !remotes.includes(gitRemote)) return null;
+      return checkpointFingerprint([remotes, queued.map((item) => item.id), receipt]);
+    };
+    const initial = await snapshot();
+    const budget = (deadlineMs ?? 6e3) - (Date.now() - startedAt) - 150;
+    if (!initial || budget <= 0) return null;
+    if (error40 instanceof ProtectedCheckpointError)
+      return { rendered: PROTECTED_CHECKPOINT_MESSAGE, projectOnly: false };
+    const result2 = await api.resolve(
+      {
+        task: "Read current project governance and standing directives only.",
+        project_id: scope.projectId,
+        invocation_source: "prompt_hook",
+        binding_source: bindingSource
+      },
+      { accountId: scope.accountId, signal: AbortSignal.timeout(Math.floor(budget)) }
+    );
+    const rendered = compileCheckpointProjectGuidance(result2, host, error40.reason);
+    return rendered && await snapshot() === initial ? { rendered, projectOnly: true } : null;
+  };
+  const directScope = {
+    host,
+    cwd,
+    serviceUrl,
+    userId: config2.user_id,
+    accountId: effectiveAccountId2,
+    projectId,
+    sessionId,
+    authSubject: config2.auth0_sub
+  };
+  const direct = checkpointHook ? null : await directResolveCheckpoint(directScope);
+  if (!checkpointHook && (!direct || direct.level !== (ctx.privateSession ? "private" : ctx.readOnlySession ? "read_only" : null)))
+    return incomplete();
+  if (checkpointHook && sessionId) {
     try {
       captureBoundary = await currentCaptureBoundary(sessionId);
       identity = {
@@ -38351,21 +38812,21 @@ async function main() {
         sessionId,
         captureBoundary
       };
-      if (checkpointHook) {
-        const replay = await recoverBeforeResolve(ctx, identity, {
-          transcriptPath: process.env.MEMLIN_CHECKPOINT_TRANSCRIPT,
-          confirmedRoute,
-          resolveScope: { cwd, host, gitRemote, contextGeneration },
-          signal: AbortSignal.timeout(
-            Math.max(1, Math.min(7500, (deadlineMs ?? 6e3) - (Date.now() - startedAt) - 800))
-          )
-        });
-        recovered = !!replay;
-      }
+      const replay = await recoverBeforeResolve(ctx, identity, {
+        transcriptPath: process.env.MEMLIN_CHECKPOINT_TRANSCRIPT,
+        confirmedRoute,
+        resolveScope: { cwd, host, gitRemote, contextGeneration },
+        signal: AbortSignal.timeout(
+          Math.max(1, Math.min(7500, (deadlineMs ?? 6e3) - (Date.now() - startedAt) - 800))
+        )
+      });
+      recovered = !!replay;
       delivery = await checkpointDeliveryState(identity);
-      if (checkpointHook && !delivery) return incomplete();
-    } catch {
-      if (checkpointHook) return incomplete();
+      if (!delivery) return incomplete();
+    } catch (error40) {
+      if (identity && (error40 instanceof CheckpointProjectOnlyError || error40 instanceof ProtectedCheckpointError))
+        return incomplete(await verifiedGuidance(identity, error40).catch(() => null));
+      return incomplete();
     }
   }
   const cacheScope = {
@@ -38378,9 +38839,11 @@ async function main() {
     host,
     git_remote: gitRemote,
     context_generation: contextGeneration,
-    capture_boundary: captureBoundary
+    capture_boundary: direct?.boundary ?? captureBoundary
   };
   const matchesCheckpoint = async (candidate) => {
+    if (direct)
+      return (await directResolveCheckpoint(directScope))?.key === direct.key && directCheckpointMatches(direct, candidate.bundle.session_working);
     if (hasCaptureGap(host, sessionId)) return false;
     if (!identity) return true;
     if (!delivery || (await checkpointDeliveryState(identity).catch(() => null))?.key !== delivery.key)
@@ -38427,7 +38890,7 @@ async function main() {
     }
     const failure = summarizeBackendFailure(e);
     if (failure) {
-      const cached3 = await readCachedBundle(cacheScope);
+      const cached3 = direct?.level ? null : await readCachedBundle(cacheScope);
       if (cached3 && await matchesCheckpoint(cached3.result)) {
         await serveStaleBundle({
           cached: cached3,
@@ -38447,11 +38910,11 @@ async function main() {
     console.error(`memlin resolve failed: ${msg}`);
     exitCli(1);
   }
-  if (hasCaptureGap(host, sessionId) || checkpointHook && !await matchesCheckpoint(result))
-    return incomplete();
+  if (!await matchesCheckpoint(result)) return incomplete();
   const hookRender = hookOutFile && host === "claude-code" ? compileClaudeHookBundle(result, parsed.task) : hookOutFile && host === "codex" ? compileCodexHookBundle(result, parsed.task, Boolean(delivery?.key)) : null;
   const outString = hookRender?.rendered ?? compileBundle(result, parsed.task, parsed.agent);
   process.stdout.write(outString);
+  if (direct?.level) return;
   if (outString.trim()) {
     try {
       await writeCachedBundle({
