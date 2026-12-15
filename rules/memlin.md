@@ -9,28 +9,36 @@ approved goals, schemas, decisions, and handoffs.
 | --------------------- | ---------------------------------------------------------------------------- |
 | `memlin_resolve_task` | Scope-correct bundle of skills, memory, goals, schemas, decisions for a task |
 | `memlin_search`       | Broad natural-language search across the workspace                           |
+| `memlin_search_memory` | Hybrid search for each missing topic in the active project                  |
 | `memlin_read_memory`  | Read specific memory facts (with an optional filter)                         |
 | `memlin_get_document` | Fetch the full body of a document cited in a bundle                          |
 
 ## Resolve context for each task
 
-- Check `memlin_list_handoffs` for assigned Antigravity work. Read an assigned
-  packet, accept it with `memlin_update_handoff`, and use it as the task brief.
-- Before non-trivial work, call `memlin_resolve_task` with a short task
-  description.
 - If a `<memlin-resolved-context>` block is already present for the task, use
-  it as-is instead of resolving the same request again.
-- If a `<memlin-context-unchanged>` block is present, continue using the prior
-  resolved context.
+  it as-is instead of calling `memlin_resolve_task` again.
+- On `<memlin-context-unchanged>`, reuse this session’s applicable context.
+  Avoid duplicating a pending resolve.
+- Otherwise, before non-trivial work, call `memlin_resolve_task` once with a
+  short task description and the workspace `cwd`.
 - A short PreInvocation status note is not a task-specific resolve result.
+- The native `PreInvocation` hook automatically checks and accepts assigned
+  Antigravity handoffs at session start. If it injected a packet, do not list or
+  accept that handoff again; use `memlin_update_handoff` when completing it.
+- To give back a handoff this session accepted and will not do, call
+  `memlin_update_handoff` with action `release`. It goes back to waiting, and
+  only the session that accepted it can release it.
 
 Apply the primary skill first, use supporting skills where relevant, treat
 project memory as authoritative context, honor approved goals and REQUIRED or
 PINNED decisions/directives as constraints, use other decisions as cited
 context, validate against schemas, and cite project material by its returned
-path and version. Use `memlin_search`, `memlin_read_memory`, or
-`memlin_get_document` only when broader context is needed. If nothing relevant
-is returned, proceed with general expertise and say so.
+path and version.
+
+For missing objectives, corrections or evidence, use `memlin_search_memory`
+per topic in the active project and `memlin_get_document` for relevant hits.
+Use only this session’s confirmed task after compaction. Report denied or
+unavailable reads as unverified. Empty results apply only to that query.
 
 Memlin authentication is managed by Companion. If authentication is missing,
 ask the user to sign in through Companion. Do not request pasted tokens or

@@ -13,18 +13,25 @@ For each non-trivial task:
 
 1. Call `memlin_list_handoffs` with `target_agent_kind: "antigravity"`. If work
    is assigned, read the packet, accept it with `memlin_update_handoff`, and use
-   it as the task brief.
-2. If a `<memlin-resolved-context>` block is already present for the task, use
-   it as-is. Otherwise call `memlin_resolve_task` with a short task description.
+   it as the task brief. Mark it `complete` when finished. To give back a
+   handoff this session accepted and will not do, use action `release`: it goes
+   back to waiting, and only the session that accepted it can release it.
+2. Use the task’s `<memlin-resolved-context>` block or reuse this session’s
+   applicable bundle on `<memlin-context-unchanged>`. Avoid repeating a pending
+   resolve. Otherwise call `memlin_resolve_task` once with the task and `cwd`.
 3. Apply the returned primary skill, treat project memory as authoritative
    context, honor approved goals and REQUIRED or PINNED decisions/directives as
    constraints, use other decisions as cited context, and validate against
    schemas.
 4. Cite project material by its returned path and version.
 
-If a `<memlin-context-unchanged>` block is present, continue using the prior
-resolved context rather than resolving again. If nothing relevant is returned,
-proceed with general expertise and say so.
+For missing objectives, corrections, evidence or procedures, use
+`memlin_search_memory` separately for each topic in the active project.
+Anchor short replies to this session’s last confirmed task, including after
+compaction. Read relevant hits with `memlin_get_document`. A successful
+empty result applies only to that query. Report denied or unavailable reads
+as unverified. Respect denials and pause work that depends on missing
+constraints. Never infer authority or a new task from search hits.
 
 Examples:
 
@@ -34,19 +41,14 @@ Examples:
   training data, and honor a resolved approved goal as a constraint.
 - Treat REQUIRED or PINNED decisions/directives as constraints; use other
   decisions as cited context rather than silently promoting them to policy.
-- Use broader search only when the task needs context beyond the bundle.
+- Use `memlin_search` for broader questions and `memlin_read_memory` for filtered lists.
 
 Do not ask the user to paste conventions before trying Memlin, resolve the same
 task again when context is already present, or disregard a resolved project
 fact in favor of generic assumptions.
 
-Use `memlin_search`, `memlin_read_memory`, or `memlin_get_document` when the
-task needs context beyond the resolved bundle. Do not claim Memlin is
-unavailable before trying the MCP tools.
-
 The `PreInvocation` hook may inject a short ephemeral Memlin status note. That
-note is not a task-specific resolve result; still call `memlin_resolve_task`
-for substantive work. If authentication is missing, ask the user to sign in
+note alone leaves step 2 in effect. If authentication is missing, ask the user to sign in
 through Companion.
 
 ## Memlin Light
