@@ -20812,6 +20812,13 @@ var init_job_dispatch = __esm({
   }
 });
 
+// packages/shared/dist/inbox-triage-request.js
+var init_inbox_triage_request = __esm({
+  "packages/shared/dist/inbox-triage-request.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/proposal-lifecycle.js
 var init_proposal_lifecycle = __esm({
   "packages/shared/dist/proposal-lifecycle.js"() {
@@ -26314,6 +26321,7 @@ var init_dist = __esm({
     init_model_price_promotion();
     init_update_feed();
     init_job_dispatch();
+    init_inbox_triage_request();
     init_proposal_lifecycle();
     init_model_lifecycle_parser();
     init_model_current_parser();
@@ -27743,7 +27751,7 @@ function agentDevice() {
 }
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.78";
+  cachedAgentVersion = "0.1.79";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29810,6 +29818,7 @@ init_private_mode();
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
 init_atomic_rename();
+init_state();
 import { constants as constants4, promises as fs10 } from "node:fs";
 import { createHash as createHash4, randomUUID as randomUUID7 } from "node:crypto";
 import os14 from "node:os";
@@ -29824,6 +29833,7 @@ init_workspace_binding();
 // packages/plugin-core/dist/pending-bundle.js
 init_atomic_rename();
 init_capture_gap();
+init_client();
 init_private_mode();
 init_context_generation();
 import { spawn as spawn2 } from "node:child_process";
@@ -30895,7 +30905,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.1.78";
+  const version2 = "0.1.79";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {

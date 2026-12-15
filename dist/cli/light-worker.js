@@ -21428,6 +21428,13 @@ var init_job_dispatch = __esm({
   }
 });
 
+// packages/shared/dist/inbox-triage-request.js
+var init_inbox_triage_request = __esm({
+  "packages/shared/dist/inbox-triage-request.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/proposal-lifecycle.js
 var init_proposal_lifecycle = __esm({
   "packages/shared/dist/proposal-lifecycle.js"() {
@@ -27692,6 +27699,7 @@ var init_dist = __esm({
     init_model_price_promotion();
     init_update_feed();
     init_job_dispatch();
+    init_inbox_triage_request();
     init_proposal_lifecycle();
     init_model_lifecycle_parser();
     init_model_current_parser();
@@ -29479,12 +29487,13 @@ function rememberFloor(state, sessionId, floor) {
 }
 async function unchangedTranscript(handle, transcriptPath, before) {
   const [after, linked] = await Promise.all([handle.stat(), fs6.lstat(transcriptPath)]);
-  return [after, linked].every(
-    (s) => s.isFile() && s.dev === before.dev && s.ino === before.ino && s.size === before.size && s.mtimeMs === before.mtimeMs && s.ctimeMs === before.ctimeMs
-  );
+  return [after, linked].every((stat) => sameTranscript(before, stat));
+}
+function sameTranscript(before, stat) {
+  return stat.isFile() && stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size && stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
 }
 var HASH_CHUNK_BYTES = 1024 * 1024;
-async function fingerprintPrefix(handle, bytes2) {
+async function fingerprintPrefix(handle, bytes2, throughLineFeed) {
   const hash4 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes2, HASH_CHUNK_BYTES));
@@ -29504,7 +29513,33 @@ async function fingerprintPrefix(handle, bytes2) {
     offset2 += bytesRead;
   }
   chars += decoder.end().length;
+  if (throughLineFeed !== void 0 && hash4.copy().update("\n").digest("hex") !== throughLineFeed)
+    throw new CaptureVerificationError();
   return { chars, sha256: hash4.digest("hex") };
+}
+async function restartCaptureFloor(file2, source, cursorStop) {
+  const nativeCursor = isCursorTranscriptPath(file2);
+  if (nativeCursor) {
+    if (!cursorStop || cursorStop.status !== "completed") throw new CaptureVerificationError();
+    await verifyCursorPath(file2, cursorStop.sessionId, cursorStop.cwd);
+  }
+  const handle = await fs6.open(file2, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    const bytes2 = source.bytes - 1;
+    const lf = Buffer.alloc(1);
+    if (!stat.isFile() || !Number.isSafeInteger(bytes2) || bytes2 <= 0 || (nativeCursor ? await cursorPrefixSize(handle, stat.size) : stat.size) !== source.bytes || source.transcript !== digest(path9.resolve(file2)) || !/^[a-f0-9]{64}$/.test(source.sha256) || (await handle.read(lf, 0, 1, bytes2)).bytesRead !== 1 || lf[0] !== 10) throw new CaptureVerificationError();
+    const prefix = await fingerprintPrefix(handle, bytes2, source.sha256);
+    if (!await unchangedTranscript(handle, file2, stat)) throw new CaptureVerificationError();
+    const floor = { ...prefix, bytes: bytes2, at: Date.now() };
+    return {
+      floor,
+      boundary: digest(JSON.stringify(floor)),
+      assertCurrent: captureFileGuard(file2, stat, source, nativeCursor ? cursorStop : void 0)
+    };
+  } finally {
+    await handle.close();
+  }
 }
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
@@ -29535,6 +29570,41 @@ async function cursorPrefixSize(handle, size) {
   if ((await handle.read(tail, 0, length, size - length)).bytesRead !== length || tail.at(-1) !== 10)
     throw new CaptureVerificationError();
   return tail.equals(cursorFooter) ? size - length + 1 : size;
+}
+async function cursorCompletionSnapshot(file2, sessionId, cwd) {
+  if (!isCursorTranscriptPath(file2)) throw new CaptureVerificationError();
+  await verifyCursorPath(file2, sessionId, cwd);
+  const handle = await fs6.open(file2, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || await cursorPrefixSize(handle, stat.size) === stat.size || !await unchangedTranscript(handle, file2, stat))
+      throw new CaptureVerificationError();
+    return stat;
+  } finally {
+    await handle.close();
+  }
+}
+function captureFileGuard(file2, snapshot, source, stop) {
+  return async () => {
+    if (sameTranscript(snapshot, await fs6.lstat(file2))) return;
+    if (!stop?.sessionId || stop.completedFile || snapshot.size !== source.bytes)
+      throw new CaptureVerificationError();
+    const completed = await cursorCompletionSnapshot(file2, stop.sessionId, stop.cwd);
+    if (snapshot.dev !== completed.dev || snapshot.ino !== completed.ino || completed.size !== source.bytes + cursorFooter.length - 1)
+      throw new CaptureVerificationError();
+    await verifyCaptureSources(file2, stop.sessionId, [source], AbortSignal.timeout(500), stop.cwd);
+    if (!sameTranscript(completed, await fs6.lstat(file2))) throw new CaptureVerificationError();
+    snapshot = completed;
+  };
+}
+async function cursorReceiptCoversCompletion(file2, sessionId, stop, source, signal) {
+  if (!stop.completedFile || stop.sessionId !== sessionId || stop.status !== "completed" || source.bytes < stop.completedFile.size - cursorFooter.length + 1)
+    return false;
+  const snapshot = await cursorCompletionSnapshot(file2, sessionId, stop.cwd);
+  if (source.bytes !== snapshot.size - cursorFooter.length + 1 || snapshot.dev !== stop.completedFile.dev || snapshot.ino !== stop.completedFile.ino)
+    return false;
+  await verifyCaptureSources(file2, sessionId, [source], signal, stop.cwd);
+  return sameTranscript(snapshot, await fs6.lstat(file2));
 }
 var CaptureVerificationError = class extends Error {
   constructor() {
@@ -29617,6 +29687,32 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
   signal?.throwIfAborted();
   return { transcript, boundary, bytes: offset2, sha256: hash4.digest("hex") };
 }
+async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd) {
+  const cursor = isCursorTranscriptPath(transcriptPath);
+  if (cursor) await verifyCursorPath(transcriptPath, sessionId, cwd);
+  if (!sources.length) throw new Error("Missing recovery source");
+  const floor = await captureFloor(sessionId);
+  if (floor !== void 0 && !verifiedFloorShape(floor))
+    throw new Error("Unverified privacy floor");
+  const handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new Error("Invalid recovery transcript");
+    const verified = await verifyPrefixes(handle, transcriptPath, stat.size, floor, sources, false, signal);
+    if (cursor && stat.size > verified.bytes) {
+      const next = Buffer.from('{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>');
+      const tail = Buffer.alloc(Math.min(next.length, stat.size - verified.bytes));
+      const { bytesRead } = await handle.read(tail, 0, tail.length, verified.bytes);
+      if (bytesRead !== tail.length || !tail.equals(next) && !tail.equals(cursorFooter.subarray(1)))
+        throw new CaptureVerificationError();
+    }
+    if (await currentCaptureBoundary(sessionId) !== sources[0].boundary || !await unchangedTranscript(handle, transcriptPath, stat))
+      throw new Error("Recovery transcript changed");
+    signal?.throwIfAborted();
+  } finally {
+    await handle.close();
+  }
+}
 async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, rejectOversize = false, selectRecord, verification) {
   let handle;
   try {
@@ -29641,6 +29737,9 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (!verification && floor && (stat.size < floor.bytes || (await fingerprintPrefix(handle, floor.bytes)).sha256 !== floor.sha256))
       return unverifiableCaptureBoundary();
     const size = cursor ? await cursorPrefixSize(handle, stat.size) : stat.size;
+    const completed = verification?.cursorStop?.completedFile;
+    if (completed && (!cursor || size === stat.size || !await unchangedTranscript(handle, transcriptPath, completed)))
+      throw new CaptureVerificationError();
     let source;
     if (verification) {
       source = await verifyPrefixes(
@@ -29658,7 +29757,10 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (range && (selectRecord || !sessionId || !Number.isSafeInteger(range.start) || range.start < (floor?.bytes ?? 0) || range.start >= range.end || range.end - range.start > maxBytes || !verification.previous.some((p) => p.bytes === range.end)))
       throw new CaptureVerificationError();
     const end = range?.end ?? size;
-    const offset2 = range?.start ?? Math.max(floor?.bytes ?? 0, end - scanBytes);
+    const after = verification?.after;
+    if (after && (!selectRecord || !verification.previous.includes(after)))
+      throw new CaptureVerificationError();
+    const offset2 = range?.start ?? Math.max(floor?.bytes ?? 0, after?.bytes ?? 0, end - scanBytes);
     let startsMidRecord = false;
     if (offset2 > 0) {
       const previous = Buffer.alloc(1);
@@ -29683,11 +29785,11 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (startsMidRecord) {
       const newline = buffer.indexOf(10);
       if (range && newline !== 0) throw new CaptureVerificationError();
-      if (verification && offset2 > (floor?.bytes ?? 0) && (newline < 0 || newline === buffer.length - 1))
+      if (verification && offset2 > (after?.bytes ?? floor?.bytes ?? 0) && (newline < 0 || newline === buffer.length - 1))
         throw new CaptureVerificationError();
       start = newline < 0 ? buffer.length : newline + 1;
     }
-    if (offset2 > (floor?.bytes ?? 0)) verification?.clipped?.();
+    if (offset2 > (after?.bytes ?? floor?.bytes ?? 0)) verification?.clipped?.();
     verification?.retainedFrom?.(offset2 + start);
     const records = buffer.subarray(start);
     const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
@@ -29697,6 +29799,10 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
       return "";
     }
     verification?.signal?.throwIfAborted();
+    if (cursor && source && verification?.guardCursorFile)
+      verification.guardCursorFile(
+        captureFileGuard(transcriptPath, stat, source, verification.cursorStop)
+      );
     if (source) verification.captured(source);
     return raw;
   } catch {
@@ -29764,7 +29870,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.78";
+  cachedAgentVersion = "0.1.79";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -35838,10 +35944,157 @@ import { promises as fs22, constants as fsConstants3 } from "node:fs";
 // packages/plugin-core/src/checkpoint-journal.ts
 init_dist();
 init_atomic_rename();
-import { constants as constants5, promises as fs17 } from "node:fs";
+import { constants as constants6, promises as fs18 } from "node:fs";
 import { createHash as createHash7, randomUUID as randomUUID10 } from "node:crypto";
-import os15 from "node:os";
+import os16 from "node:os";
+import path30 from "node:path";
+
+// packages/plugin-core/src/state.ts
+import { constants as constants5, promises as fs17 } from "node:fs";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+init_atomic_rename();
 import path29 from "node:path";
+import os15 from "node:os";
+import crypto6 from "node:crypto";
+var STATE_FILE = path29.join(os15.homedir(), ".config", "memlin", "state.json");
+function missing(error40) {
+  return error40?.code === "ENOENT";
+}
+async function lockScopedDirectory(root, signal) {
+  if (!signal) return acquireScopedDirectory(root);
+  const candidate = await fs17.mkdtemp(path29.join(root, "pending-"));
+  const marker = process.pid + "." + crypto6.randomUUID();
+  try {
+    await fs17.writeFile(path29.join(candidate, marker), "", { flag: "wx", mode: 384 });
+    return await acquireScopedDirectory(root, { signal, candidate, marker });
+  } catch (error40) {
+    await fs17.unlink(path29.join(candidate, marker)).catch(() => {
+    });
+    await fs17.rmdir(candidate).catch(() => {
+    });
+    throw error40;
+  }
+}
+async function acquireScopedDirectory(root, capture) {
+  const dir = path29.join(root, "write.lock");
+  const owner = path29.join(dir, capture?.marker ?? process.pid + "." + crypto6.randomUUID());
+  const deadline2 = Date.now() + 5e3;
+  for (; ; ) {
+    capture?.signal.throwIfAborted();
+    try {
+      if (capture) await fs17.rename(capture.candidate, dir);
+      else await fs17.mkdir(dir, { mode: 448 });
+      break;
+    } catch (error40) {
+      const code = error40.code;
+      if (code !== "EEXIST" && !(capture && (code === "ENOTEMPTY" || code === "EPERM"))) throw error40;
+      if (Date.now() >= deadline2) throw new Error("Document sync is busy. Retry shortly.");
+      try {
+        if (!(await fs17.lstat(dir)).isDirectory()) throw new Error("Unsafe document lock");
+        const files = await fs17.readdir(dir);
+        if (capture && !files.length) await fs17.rmdir(dir);
+        const file2 = files[0];
+        if (files.length === 1 && file2 && /^\d+\.[a-f0-9-]{36}$/.test(file2)) {
+          try {
+            process.kill(Number(file2.split(".")[0]), 0);
+          } catch (e) {
+            if (e.code === "ESRCH") {
+              await fs17.unlink(path29.join(dir, file2));
+              await fs17.rmdir(dir);
+            }
+          }
+        }
+      } catch (e) {
+        if (!missing(e) && !(capture && e.code === "ENOTEMPTY")) throw e;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+  try {
+    if (!capture) await fs17.writeFile(owner, "", { flag: "wx", mode: 384 });
+  } catch (error40) {
+    await fs17.rmdir(dir).catch(() => {
+    });
+    throw error40;
+  }
+  return async () => {
+    await fs17.unlink(owner);
+    await fs17.rmdir(dir).catch((error40) => {
+      if (!capture || !missing(error40) && error40.code !== "ENOTEMPTY") throw error40;
+    });
+  };
+}
+async function readState(strict = false) {
+  try {
+    const raw = await fs17.readFile(STATE_FILE, "utf8");
+    return JSON.parse(raw);
+  } catch (error40) {
+    if (strict && error40.code !== "ENOENT") throw error40;
+    return { documents: {} };
+  }
+}
+async function writeState(state) {
+  await fs17.mkdir(path29.dirname(STATE_FILE), { recursive: true });
+  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+  await fs17.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
+  await atomicRename(tmp, STATE_FILE);
+}
+var LOCK_DIR = `${STATE_FILE}.lock`;
+var LOCK_STALE_MS = 2e3;
+var LOCK_WAIT_MS = 2e3;
+var LOCK_RETRY_MS = 50;
+async function acquireStateLock() {
+  const deadline2 = Date.now() + LOCK_WAIT_MS;
+  await fs17.mkdir(path29.dirname(LOCK_DIR), { recursive: true }).catch(() => {
+  });
+  for (; ; ) {
+    try {
+      await fs17.mkdir(LOCK_DIR);
+      return true;
+    } catch {
+      try {
+        const stat = await fs17.stat(LOCK_DIR);
+        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+          await fs17.rmdir(LOCK_DIR).catch(() => {
+          });
+          continue;
+        }
+      } catch {
+        if (Date.now() >= deadline2) return false;
+        continue;
+      }
+      if (Date.now() >= deadline2) return false;
+      await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
+    }
+  }
+}
+async function releaseStateLock() {
+  await fs17.rmdir(LOCK_DIR).catch(() => {
+  });
+}
+async function updateState(mutate, opts = {}) {
+  const locked = await acquireStateLock();
+  if (!locked && opts.requireLock) throw new Error("Local state is busy");
+  try {
+    const state = await readState(opts.requireLock);
+    await mutate(state);
+    await writeState(state);
+    return state;
+  } finally {
+    if (locked) await releaseStateLock();
+  }
+}
+function hash3(content) {
+  return crypto6.createHash("sha256").update(content).digest("hex");
+}
+function getLastResolveForSession(state, sessionId) {
+  if (sessionId) {
+    return state.last_resolves?.[sessionId] ?? (state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0);
+  }
+  return state.last_resolve?.session_id ? void 0 : state.last_resolve;
+}
+
+// packages/plugin-core/src/checkpoint-journal.ts
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
@@ -35866,13 +36119,13 @@ var CheckpointJournal = class {
   identity;
   root;
   directory;
-  constructor(identity, root = path29.join(os15.homedir(), ".config", "memlin", "checkpoint-writes")) {
+  constructor(identity, root = path30.join(os16.homedir(), ".config", "memlin", "checkpoint-writes")) {
     const url2 = new URL(identity.serviceUrl);
     if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(identity.sessionId))
       throw new Error("Invalid checkpoint journal identity");
     this.identity = { ...identity, serviceUrl: url2.href.replace(/\/+$/, "") };
     this.root = root;
-    this.directory = path29.join(root, checkpointFingerprint(this.identity));
+    this.directory = path30.join(root, checkpointFingerprint(this.identity));
   }
   assertScope(input) {
     if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId)
@@ -35881,8 +36134,8 @@ var CheckpointJournal = class {
   async safeDirectory(create) {
     try {
       for (const directory of [this.root, this.directory]) {
-        if (create) await fs17.mkdir(directory, { recursive: true, mode: 448 });
-        const stat = await fs17.lstat(directory);
+        if (create) await fs18.mkdir(directory, { recursive: true, mode: 448 });
+        const stat = await fs18.lstat(directory);
         if (!stat.isDirectory() || stat.isSymbolicLink())
           throw new Error("Unsafe checkpoint journal directory");
       }
@@ -35918,15 +36171,15 @@ var CheckpointJournal = class {
   }
   async pending() {
     if (!await this.safeDirectory(false)) return [];
-    const names = (await fs17.readdir(this.directory)).filter((name) => name.endsWith(".json"));
+    const names = (await fs18.readdir(this.directory)).filter((name) => name.endsWith(".json"));
     if (names.length > 8) throw new Error("Checkpoint journal capacity exceeded");
     const result = [];
     for (const name of names) {
       if (!/^[a-f0-9]{64}\.json$/.test(name))
         throw new Error("Invalid checkpoint journal filename");
-      const handle = await fs17.open(
-        path29.join(this.directory, name),
-        constants5.O_RDONLY | constants5.O_NOFOLLOW
+      const handle = await fs18.open(
+        path30.join(this.directory, name),
+        constants6.O_RDONLY | constants6.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -35958,21 +36211,21 @@ var CheckpointJournal = class {
     if (pending.some((item) => item.id === id)) return id;
     if (pending.length >= 8) throw new Error("Checkpoint journal capacity exceeded");
     await this.safeDirectory(true);
-    const temporary = path29.join(this.directory, `${id}.${randomUUID10()}.tmp`);
-    const handle = await fs17.open(temporary, "wx", 384);
+    const temporary = path30.join(this.directory, `${id}.${randomUUID10()}.tmp`);
+    const handle = await fs18.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
       await handle.sync();
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path29.join(this.directory, `${id}.json`));
+    await atomicRename(temporary, path30.join(this.directory, `${id}.json`));
     return id;
   }
   async acknowledge(id) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint journal acknowledgement");
     if (!await this.safeDirectory(false)) return;
-    await fs17.unlink(path29.join(this.directory, `${id}.json`)).catch((error40) => {
+    await fs18.unlink(path30.join(this.directory, `${id}.json`)).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
     });
   }
@@ -36012,8 +36265,61 @@ function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
 }
 var CheckpointInputJournal = class extends CheckpointJournal {
-  constructor(identity, root = path29.join(os15.homedir(), ".config", "memlin", "checkpoint-inputs")) {
+  constructor(identity, root = path30.join(os16.homedir(), ".config", "memlin", "checkpoint-inputs")) {
     super(identity, root);
+  }
+  captureGuards() {
+    return this.directory + ".capture";
+  }
+  /** Serialize overlapping native lifecycle events only within this exact
+   * service, actor, account, project, session and privacy boundary. */
+  async lockCapture(signal) {
+    await this.safeDirectory(true);
+    const guards = this.captureGuards();
+    await fs18.mkdir(guards, { recursive: true, mode: 448 });
+    if (!(await fs18.lstat(guards)).isDirectory()) throw new CheckpointRecoveryConflict();
+    return lockScopedDirectory(guards, signal);
+  }
+  /** A fresh start cannot enter the ordinary replay queue. Retain just the
+   * last attempted prefix, never its text. The caller holds lockCapture and
+   * verifies any previous prefix against disk before advancing past it. */
+  async restartAttempt() {
+    const handle = await fs18.open(
+      path30.join(this.captureGuards(), "restart"),
+      constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK
+    ).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+      return null;
+    });
+    if (!handle) return null;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 1024) throw new CheckpointRecoveryConflict();
+      const value = JSON.parse(await handle.readFile("utf8"));
+      if (!validSource(value) || value.boundary !== this.identity.captureBoundary)
+        throw new CheckpointRecoveryConflict();
+      return value;
+    } finally {
+      await handle.close();
+    }
+  }
+  async reserveRestart(source) {
+    if (!validSource(source) || source.boundary !== this.identity.captureBoundary)
+      throw new CheckpointRecoveryConflict();
+    const prior = await this.restartAttempt();
+    if (prior && (source.bytes <= prior.bytes || prior.transcript !== source.transcript))
+      throw new CheckpointRecoveryConflict();
+    const target = path30.join(this.captureGuards(), "restart");
+    const temporary = target + "." + randomUUID10();
+    const handle = await fs18.open(temporary, "wx", 384);
+    try {
+      const { transcript, boundary, sha256, bytes: bytes2, event } = source;
+      await handle.writeFile(JSON.stringify({ transcript, boundary, sha256, bytes: bytes2, event }));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, target);
   }
   // The foreground hook has no server route yet. This digest-only index
   // tells it to bypass cached/daemon output, never which account to use.
@@ -36021,8 +36327,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   // can supply recovery input after current routing and policy checks.
   indexDirectory() {
     const { serviceUrl, userId, sessionId, captureBoundary } = this.identity;
-    return path29.join(
-      path29.dirname(this.directory),
+    return path30.join(
+      path30.dirname(this.directory),
       "sessions",
       checkpointFingerprint([serviceUrl, userId, sessionId, captureBoundary])
     );
@@ -36031,8 +36337,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     const directory = this.indexDirectory();
     let scopes;
     try {
-      if (!(await fs17.lstat(directory)).isDirectory()) return true;
-      scopes = await fs17.readdir(directory);
+      if (!(await fs18.lstat(directory)).isDirectory()) return true;
+      scopes = await fs18.readdir(directory);
     } catch (error40) {
       if (error40.code === "ENOENT") return false;
       throw error40;
@@ -36040,25 +36346,35 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     if (scopes.length > 16) return true;
     for (const scope of scopes) {
       if (!/^[a-f0-9]{64}$/.test(scope)) return true;
-      const route = path29.join(path29.dirname(this.directory), scope);
-      if (!(await fs17.lstat(route)).isDirectory() || (await fs17.readdir(route)).some(
+      const route = path30.join(path30.dirname(this.directory), scope);
+      if (!(await fs18.lstat(route)).isDirectory() || (await fs18.readdir(route)).some(
         (name) => name.endsWith(".input") || name.endsWith(".uncertain")
       ))
         return true;
     }
     return false;
   }
+  /** Only an interrupted *first* create is eligible to move to a new
+   * namespace. A read anchor, another indexed route, a deferred decision,
+   * even an unfinished file means we cannot establish that narrow case. */
+  async isIsolatedFirstInput(id) {
+    const index = this.indexDirectory();
+    if (!await this.safeDirectory(false) || !(await fs18.lstat(index)).isDirectory()) return false;
+    const scopes = await fs18.readdir(index);
+    const files = await fs18.readdir(this.directory);
+    return scopes.length === 1 && scopes[0] === path30.basename(this.directory) && files.length === 1 && files[0] === id + ".input";
+  }
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
-    const names = (await fs17.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
+    const names = (await fs18.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
     if (names.length > (suffix === "input" ? 9 : 64)) throw new CheckpointInputCapacityError();
     const result = [];
     for (const name of names) {
       if (!new RegExp(`^[a-f0-9]{64}\\.${suffix}$`).test(name))
         throw new Error("Invalid checkpoint input filename");
-      const handle = await fs17.open(
-        path29.join(this.directory, name),
-        constants5.O_RDONLY | constants5.O_NOFOLLOW
+      const handle = await fs18.open(
+        path30.join(this.directory, name),
+        constants6.O_RDONLY | constants6.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -36081,21 +36397,21 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     await this.safeDirectory(true);
     if (suffix === "input" || suffix === "receipt" && record2.uncertain === true) {
       const index = this.indexDirectory();
-      await fs17.mkdir(index, { recursive: true, mode: 448 });
-      if (!(await fs17.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
-      await fs17.writeFile(path29.join(index, path29.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
+      await fs18.mkdir(index, { recursive: true, mode: 448 });
+      if (!(await fs18.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
+      await fs18.writeFile(path30.join(index, path30.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
     }
-    const temporary = path29.join(this.directory, `${id}.${randomUUID10()}.tmp`);
-    const handle = await fs17.open(temporary, "wx", 384);
+    const temporary = path30.join(this.directory, `${id}.${randomUUID10()}.tmp`);
+    const handle = await fs18.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
       await handle.sync();
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path29.join(this.directory, `${id}.${suffix}`));
+    await atomicRename(temporary, path30.join(this.directory, `${id}.${suffix}`));
     return id;
   }
   async readInputs(suffix) {
@@ -36127,8 +36443,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       throw new CheckpointRecoveryConflict();
     for (const { id } of inputs) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new CheckpointRecoveryConflict();
-      const src = path29.join(this.directory, id);
-      await fs17.link(src + ".input", src + ".deferred").catch((error40) => {
+      const src = path30.join(this.directory, id);
+      await fs18.link(src + ".input", src + ".deferred").catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
     }
@@ -36236,7 +36552,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       "receipt"
     );
     if (uncertain)
-      await fs17.writeFile(path29.join(this.directory, receiptId + ".uncertain"), "", {
+      await fs18.writeFile(path30.join(this.directory, receiptId + ".uncertain"), "", {
         flag: "wx",
         mode: 384
       }).catch((error40) => {
@@ -36244,13 +36560,13 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       });
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
-      await fs17.unlink(path29.join(this.directory, `${id}.input`)).catch((error40) => {
+      await fs18.unlink(path30.join(this.directory, `${id}.input`)).catch((error40) => {
         if (error40.code !== "ENOENT") throw error40;
       });
     }
     for (const entry of await this.records("baseline")) {
       if (ids.includes(entry.inputId))
-        await fs17.unlink(path29.join(this.directory, `${entry.id}.baseline`)).catch(() => {
+        await fs18.unlink(path30.join(this.directory, `${entry.id}.baseline`)).catch(() => {
         });
     }
     const receipts = (await this.records("receipt")).sort(
@@ -36258,11 +36574,11 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     );
     for (const old of receipts) {
       if (old.uncertain && old.version < version3.version)
-        await fs17.unlink(path29.join(this.directory, old.id + ".uncertain")).catch(() => {
+        await fs18.unlink(path30.join(this.directory, old.id + ".uncertain")).catch(() => {
         });
     }
     for (const old of receipts.slice(8))
-      await fs17.unlink(path29.join(this.directory, `${old.id}.receipt`)).catch(() => {
+      await fs18.unlink(path30.join(this.directory, `${old.id}.receipt`)).catch(() => {
       });
   }
 };
@@ -36272,8 +36588,8 @@ init_workspace_binding();
 
 // packages/plugin-core/src/done-gate.ts
 init_companion_client();
-import { promises as fs19 } from "node:fs";
-import path33 from "node:path";
+import { promises as fs20 } from "node:fs";
+import path34 from "node:path";
 
 // node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
 var astralIdentifierCodes = [509, 0, 227, 0, 150, 4, 294, 9, 1368, 2, 2, 1, 6, 3, 41, 2, 5, 0, 166, 1, 574, 3, 9, 9, 7, 9, 32, 4, 318, 1, 78, 5, 71, 10, 50, 3, 123, 2, 54, 14, 32, 10, 3, 1, 11, 3, 46, 10, 8, 0, 46, 9, 7, 2, 37, 13, 2, 9, 6, 1, 45, 0, 13, 2, 49, 13, 9, 3, 2, 11, 83, 11, 7, 0, 3, 0, 158, 11, 6, 9, 7, 3, 56, 1, 2, 6, 3, 1, 3, 2, 10, 0, 11, 1, 3, 6, 4, 4, 68, 8, 2, 0, 3, 0, 2, 3, 2, 4, 2, 0, 15, 1, 83, 17, 10, 9, 5, 0, 82, 19, 13, 9, 214, 6, 3, 8, 28, 1, 83, 16, 16, 9, 82, 12, 9, 9, 7, 19, 58, 14, 5, 9, 243, 14, 166, 9, 71, 5, 2, 1, 3, 3, 2, 0, 2, 1, 13, 9, 120, 6, 3, 6, 4, 0, 29, 9, 41, 6, 2, 3, 9, 0, 10, 10, 47, 15, 199, 7, 137, 9, 54, 7, 2, 7, 17, 9, 57, 21, 2, 13, 123, 5, 4, 0, 2, 1, 2, 6, 2, 0, 9, 9, 49, 4, 2, 1, 2, 4, 9, 9, 55, 9, 266, 3, 10, 1, 2, 0, 49, 6, 4, 4, 14, 10, 5350, 0, 7, 14, 11465, 27, 2343, 9, 87, 9, 39, 4, 60, 6, 26, 9, 535, 9, 470, 0, 2, 54, 8, 3, 82, 0, 12, 1, 19628, 1, 4178, 9, 519, 45, 3, 22, 543, 4, 4, 5, 9, 7, 3, 6, 31, 3, 149, 2, 1418, 49, 513, 54, 5, 49, 9, 0, 15, 0, 23, 4, 2, 14, 1361, 6, 2, 16, 3, 6, 2, 1, 2, 4, 101, 0, 161, 6, 10, 9, 357, 0, 62, 13, 499, 13, 245, 1, 2, 9, 233, 0, 3, 0, 8, 1, 6, 0, 475, 6, 110, 6, 6, 9, 4759, 9, 787719, 239];
@@ -41928,17 +42244,17 @@ function parse6(input, options2) {
 
 // packages/plugin-core/src/done-gate-checkouts.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { existsSync as existsSync4, promises as fs18, realpathSync as realpathSync3 } from "node:fs";
-import path32 from "node:path";
+import { existsSync as existsSync4, promises as fs19, realpathSync as realpathSync3 } from "node:fs";
+import path33 from "node:path";
 
 // packages/plugin-core/src/edit-activity.ts
 import { execSync } from "node:child_process";
 import { realpathSync as realpathSync2 } from "node:fs";
-import path31 from "node:path";
-import os17 from "node:os";
+import path32 from "node:path";
+import os18 from "node:os";
 
 // packages/plugin-core/src/edit-broker-local.ts
-import crypto6 from "node:crypto";
+import crypto7 from "node:crypto";
 import {
   closeSync as closeSync2,
   existsSync as existsSync3,
@@ -41950,8 +42266,8 @@ import {
   rmSync,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import os16 from "node:os";
-import path30 from "node:path";
+import os17 from "node:os";
+import path31 from "node:path";
 import { execFileSync } from "node:child_process";
 
 // packages/plugin-core/src/edit-activity.ts
@@ -42017,7 +42333,7 @@ function toolDeliveryLocations(name, input, cwd) {
   const tool = name.split(".").at(-1)?.toLowerCase() ?? "";
   const data2 = typeof input === "object" && input ? input : {};
   const workdir = data2.workdir ?? data2.cwd ?? data2.Cwd;
-  const directory = typeof workdir === "string" ? path32.resolve(cwd, workdir) : cwd;
+  const directory = typeof workdir === "string" ? path33.resolve(cwd, workdir) : cwd;
   const shell = [
     "exec_command",
     "shell_command",
@@ -42028,12 +42344,12 @@ function toolDeliveryLocations(name, input, cwd) {
   ].includes(tool);
   const command = data2.cmd ?? data2.command ?? data2.CommandLine;
   const files = shell ? typeof command === "string" && /^\s*apply_patch\s+<<-?\s*['"]?\w+['"]?\s*\n/.test(command) ? editedPathsFromHook("apply_patch", { input: command }) : [] : editedPathsFromHook(tool, typeof input === "string" ? { input } : data2);
-  const locations = files.map((file2) => ({ path: path32.resolve(directory, file2), file: true }));
+  const locations = files.map((file2) => ({ path: path33.resolve(directory, file2), file: true }));
   if (shell && typeof command === "string") {
     const gitMutation = /^\s*git\s+(?:-C\s+("[^"$`]+"|'[^']+'|[^\s$`;&|]+)\s+)?(?:add|commit|merge|cherry-pick|rebase|am|apply|reset|checkout|switch)\b/g;
     for (const match of command.matchAll(gitMutation)) {
       const argument = match[1]?.replace(/^(['"])(.*)\1$/, "$2");
-      locations.push({ path: path32.resolve(directory, argument || "."), file: false });
+      locations.push({ path: path33.resolve(directory, argument || "."), file: false });
     }
   }
   return locations;
@@ -42197,7 +42513,7 @@ async function transcriptDeliveryLocations(file2, cwd, inspectUser, deadlineAt) 
   };
   try {
     remainingGateTime(deadlineAt);
-    handle = await fs18.open(file2, "r");
+    handle = await fs19.open(file2, "r");
     let total = 0;
     while (complete) {
       remainingGateTime(deadlineAt);
@@ -42254,7 +42570,7 @@ function repositoryRemote(cwd, deadlineAt) {
 function commonDirectory(cwd, deadlineAt) {
   const common2 = gitForGate(["rev-parse", "--git-common-dir"], cwd, deadlineAt);
   try {
-    return common2 ? realpathSync3(path32.resolve(cwd, common2)) : null;
+    return common2 ? realpathSync3(path33.resolve(cwd, common2)) : null;
   } catch {
     return null;
   }
@@ -42286,22 +42602,22 @@ function deliveryCheckouts(cwd, locations, complete, strict = false, deadlineAt)
   if (unique.size > MAX_LOCATIONS) return unverified();
   for (const location of unique.values()) {
     remainingGateTime(deadlineAt);
-    let dir = location.file ? path32.dirname(location.path) : location.path;
-    while (!existsSync4(dir) && path32.dirname(dir) !== dir) dir = path32.dirname(dir);
+    let dir = location.file ? path33.dirname(location.path) : location.path;
+    while (!existsSync4(dir) && path33.dirname(dir) !== dir) dir = path33.dirname(dir);
     try {
       dir = realpathSync3(dir);
     } catch {
       return unverified();
     }
-    while (path32.dirname(dir) !== dir && !existsSync4(path32.join(dir, ".git")))
-      dir = path32.dirname(dir);
+    while (path33.dirname(dir) !== dir && !existsSync4(path33.join(dir, ".git")))
+      dir = path33.dirname(dir);
     if (!directories.has(dir)) {
       if (directories.size >= MAX_CHECKOUTS * 2) return unverified();
       directories.set(dir, gitForGate(["rev-parse", "--show-toplevel"], dir, deadlineAt));
     }
     const root = directories.get(dir);
     if (!root) {
-      if (existsSync4(path32.join(dir, ".git"))) return unverified();
+      if (existsSync4(path33.join(dir, ".git"))) return unverified();
       continue;
     }
     if (!location.file) checkouts.set(root, null);
@@ -42332,11 +42648,11 @@ function isOff(v) {
   return s === "off" || s === "0" || s === "false" || s === "no";
 }
 async function readMarker(cwd) {
-  let dir = path33.resolve(cwd);
+  let dir = path34.resolve(cwd);
   for (let i = 0; i < 40; i += 1) {
-    const file2 = path33.join(dir, ".memlin", "enforce-done-deployed.json");
+    const file2 = path34.join(dir, ".memlin", "enforce-done-deployed.json");
     try {
-      const raw = await fs19.readFile(file2, "utf8");
+      const raw = await fs20.readFile(file2, "utf8");
       const parsed = JSON.parse(raw);
       const deploymentEvidence = Array.isArray(parsed.deploymentEvidence) ? parsed.deploymentEvidence.filter(
         (item) => item && typeof item.name === "string" && typeof item.tag === "string" && Array.isArray(item.paths) && item.paths.every((p) => typeof p === "string" && p.length > 0)
@@ -42349,7 +42665,7 @@ async function readMarker(cwd) {
       };
     } catch {
     }
-    const parent = path33.dirname(dir);
+    const parent = path34.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -42397,7 +42713,7 @@ async function readTranscript(transcriptPath, cwd) {
   let complete = true;
   let handle;
   try {
-    handle = await fs19.open(transcriptPath, "r");
+    handle = await fs20.open(transcriptPath, "r");
     const stat = await handle.stat();
     if (!stat.isFile()) return null;
     if (stat.size <= MAX_DONE_GATE_TAIL_BYTES) {
@@ -42813,84 +43129,6 @@ function attributeAppliedItems(agentMessage, replay) {
     referenced_item_ids: referenced,
     attribution_mode: applied.length > 0 ? "structured_application_receipt" : referenced.length > 0 ? "explicit_reference" : "no_application_receipt"
   };
-}
-
-// packages/plugin-core/src/state.ts
-import { constants as constants6, promises as fs20 } from "node:fs";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
-import path34 from "node:path";
-import os18 from "node:os";
-import crypto7 from "node:crypto";
-var STATE_FILE = path34.join(os18.homedir(), ".config", "memlin", "state.json");
-async function readState(strict = false) {
-  try {
-    const raw = await fs20.readFile(STATE_FILE, "utf8");
-    return JSON.parse(raw);
-  } catch (error40) {
-    if (strict && error40.code !== "ENOENT") throw error40;
-    return { documents: {} };
-  }
-}
-async function writeState(state) {
-  await fs20.mkdir(path34.dirname(STATE_FILE), { recursive: true });
-  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-  await fs20.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
-  await atomicRename(tmp, STATE_FILE);
-}
-var LOCK_DIR = `${STATE_FILE}.lock`;
-var LOCK_STALE_MS = 2e3;
-var LOCK_WAIT_MS = 2e3;
-var LOCK_RETRY_MS = 50;
-async function acquireStateLock() {
-  const deadline2 = Date.now() + LOCK_WAIT_MS;
-  await fs20.mkdir(path34.dirname(LOCK_DIR), { recursive: true }).catch(() => {
-  });
-  for (; ; ) {
-    try {
-      await fs20.mkdir(LOCK_DIR);
-      return true;
-    } catch {
-      try {
-        const stat = await fs20.stat(LOCK_DIR);
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs20.rmdir(LOCK_DIR).catch(() => {
-          });
-          continue;
-        }
-      } catch {
-        if (Date.now() >= deadline2) return false;
-        continue;
-      }
-      if (Date.now() >= deadline2) return false;
-      await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
-    }
-  }
-}
-async function releaseStateLock() {
-  await fs20.rmdir(LOCK_DIR).catch(() => {
-  });
-}
-async function updateState(mutate, opts = {}) {
-  const locked = await acquireStateLock();
-  if (!locked && opts.requireLock) throw new Error("Local state is busy");
-  try {
-    const state = await readState(opts.requireLock);
-    await mutate(state);
-    await writeState(state);
-    return state;
-  } finally {
-    if (locked) await releaseStateLock();
-  }
-}
-function hash3(content) {
-  return crypto7.createHash("sha256").update(content).digest("hex");
-}
-function getLastResolveForSession(state, sessionId) {
-  if (sessionId) {
-    return state.last_resolves?.[sessionId] ?? (state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0);
-  }
-  return state.last_resolve?.session_id ? void 0 : state.last_resolve;
 }
 
 // packages/plugin-core/src/deploy-broker.ts
@@ -43382,7 +43620,9 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     },
     verification ? {
       previous: verification.previous,
+      after: verification.after,
       cursorStop: verification.cursorStop,
+      guardCursorFile: verification.guardCursorFile,
       clipped: () => {
         clipped = true;
       },
@@ -44216,6 +44456,7 @@ async function writeSessionWorkingMemory(api, input) {
     if (docs.length > 1 || docs.some((doc) => doc.path !== path37)) {
       throw new Error("working memory lookup is ambiguous");
     }
+    if (input.restart === "create-only" && docs.length) throw new CheckpointRecoveryConflict();
     const previous2 = docs[0] ? await api.getDocument(docs[0].id, callOpts).catch((error40) => {
       if (error40 instanceof MemlinApiError && error40.status === 409) throw new ProtectedCheckpointError();
       throw error40;
@@ -44549,6 +44790,8 @@ async function writeSessionWorkingMemory(api, input) {
   }
   if (input.restart && (sessionContext?.uncertain || !cancelled && !sessionContext?.objective))
     throw new Error("A new owner objective or cancellation is required");
+  if (input.restart === "create-only" && sessionContext?.objective !== input.userMessage)
+    throw new CheckpointRecoveryConflict();
   const unprocessed = overflow && sessionContext?.uncertain;
   if (input.inputs && sessionContext?.uncertain) {
     if (replacingQueue || !unprocessed || !buffered || !overflowState)
@@ -44691,6 +44934,30 @@ async function ensureCaptureAllowed(identity) {
   if (await captureLevel(identity.sessionId, Date.now(), identity.accountId) || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
     throw new CheckpointRecoveryConflict();
 }
+async function recheckCaptureBinding(ctx, cwd, identity) {
+  const config2 = await readConfig();
+  if (!config2) throw new CheckpointRecoveryConflict();
+  const { workspaceRoot } = applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
+  if (config2.user_id !== identity.userId || config2.auth0_sub !== ctx.config.auth0_sub || config2.account_id !== ctx.config.account_id || config2.project_id !== ctx.config.project_id || workspaceRoot !== ctx.workspaceRoot || resolveServiceApiUrl(config2) !== identity.serviceUrl) throw new CheckpointRecoveryConflict();
+  await getIdentityBoundAccessToken(config2);
+}
+async function duplicateCursorCompletion(ctx, payload, routing) {
+  const { session_id: sessionId, transcript_path: file2, cursorStop: stop, cwd } = payload;
+  if (!sessionId || !file2 || !cwd || !stop?.completedFile || !isCursorTranscriptPath(file2) || !routing.confirmedRoute || routing.hazard !== "none" || ctx.privateSession || ctx.readOnlySession) return false;
+  const identity = {
+    serviceUrl: resolveServiceApiUrl(ctx.config),
+    userId: ctx.config.user_id,
+    accountId: routing.accountId,
+    projectId: routing.projectId,
+    sessionId,
+    captureBoundary: await currentCaptureBoundary(sessionId)
+  };
+  const receipt = (await checkpointDeliveryState(identity))?.receipt;
+  if (!receipt) return false;
+  await recheckCaptureBinding(ctx, cwd, identity);
+  await ensureCaptureAllowed(identity);
+  return cursorReceiptCoversCompletion(file2, sessionId, stop, receipt.source, AbortSignal.timeout(350));
+}
 function gapScope(host, sessionId, cwd, config2, routing) {
   return {
     host,
@@ -44711,6 +44978,8 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
   }
   if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
   if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
+  let interrupted = false;
+  let releaseCapture;
   try {
     let source;
     if (!payload.transcript_path) return { status: "skipped", reason: "no_owner_exchange" };
@@ -44722,6 +44991,27 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       sessionId,
       captureBoundary: await currentCaptureBoundary(sessionId)
     };
+    const inputs = new CheckpointInputJournal(identity);
+    const nativeCursor = isCursorTranscriptPath(payload.transcript_path);
+    const cwd = payload.cwd ?? process.cwd();
+    const key = { host, session_id: sessionId, cwd };
+    const generation = nativeCursor ? readContextGeneration(key) : void 0;
+    let verifyFile;
+    const recheck = async () => {
+      if (nativeCursor) {
+        if (!verifyFile) throw new CaptureVerificationError();
+        signal.throwIfAborted();
+        await recheckCaptureBinding(ctx, cwd, identity);
+        if (!contextGenerationMatches(key, generation)) throw new CheckpointRecoveryConflict();
+        await verifyFile();
+      }
+      await ensureCaptureAllowed(identity);
+    };
+    if (nativeCursor) {
+      releaseCapture = await inputs.lockCapture(signal);
+      signal.throwIfAborted();
+      await ensureCaptureAllowed(identity);
+    }
     const scope = gapScope(host, sessionId, payload.cwd ?? process.cwd(), ctx.config, routing);
     const acknowledge = await captureGapSnapshot(scope).catch(async (error40) => {
       await recordCaptureGap(
@@ -44732,25 +45022,34 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       );
       throw error40;
     });
-    const inputs = new CheckpointInputJournal(identity);
     const pending = await inputs.pendingInputs();
     const journal = new CheckpointJournal(identity);
+    const receipt = await inputs.latestReceipt();
+    interrupted = !receipt && hasCaptureFloor(identity.captureBoundary) && (pending.length > 0 || await inputs.sessionHasPending() || (await journal.pending()).length > 0);
+    if (interrupted && (!routing.confirmedRoute || !identity.projectId || acknowledge || routing.hazard !== "none" || pending.length !== 1 || pending[0].base))
+      throw new CheckpointRecoveryConflict();
     if (!routing.confirmedRoute && (!routing.projectId || pending.length || (await journal.pending()).length))
       throw new CheckpointRecoveryConflict();
-    const receipt = await inputs.latestReceipt();
     const previousSources = [
       ...pending.map((item) => item.source),
       ...receipt ? [receipt.source] : []
     ];
+    const priorAttempt = nativeCursor && !receipt ? await inputs.restartAttempt() : null;
+    if (priorAttempt) previousSources.push(priorAttempt);
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
+      after: priorAttempt ?? (interrupted ? pending.at(-1).source : void 0),
       cursorStop: payload.cursorStop,
+      guardCursorFile: (assertCurrent) => {
+        verifyFile = assertCurrent;
+      },
       signal: AbortSignal.any([signal, AbortSignal.timeout(4e3)]),
       captured: (value) => {
         source = value;
       }
     }).catch(async (error40) => {
       if (error40 instanceof CaptureVerificationError && !acknowledge) {
+        if (await duplicateCursorCompletion(ctx, payload, routing).catch(() => false)) throw error40;
         await recordCaptureGap(
           scope,
           () => sampleCaptureFloor(payload.transcript_path ?? null),
@@ -44760,17 +45059,70 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       throw error40;
     });
     if (!exchange || !source) {
+      if (priorAttempt) return { status: "unconfirmed", reason: "checkpoint_failed" };
       if (pending.length) throw new CheckpointRecoveryConflict();
       return { status: "skipped", reason: "no_owner_exchange" };
     }
     if (source.boundary !== identity.captureBoundary) throw new CheckpointRecoveryConflict();
-    await ensureCaptureAllowed(identity);
+    await recheck();
+    if (nativeCursor && !acknowledge) {
+      const digest2 = checkpointFingerprint(source);
+      if (pending.some((row) => checkpointFingerprint(row.source) === digest2))
+        return { status: "unconfirmed", reason: "checkpoint_failed" };
+      if (!pending.length && receipt && checkpointFingerprint(receipt.source) === digest2)
+        return receipt.uncertain ? { status: "unconfirmed", reason: "checkpoint_context_capacity" } : { status: "skipped", reason: "duplicate_checkpoint" };
+    }
+    if (interrupted) {
+      const first = pending[0];
+      const writes = await journal.pending();
+      const prior = writes[0];
+      const custom4 = prior?.request.metadata?.custom;
+      const text2 = exchange.user_message;
+      if (writes.length !== 1 || !prior || prior.request.expected_version !== 0 || prior.before !== null || checkpointFingerprint(custom4?.checkpoint_input_ids) !== checkpointFingerprint([first.id]) || custom4?.checkpoint_input_source !== void 0 && custom4.checkpoint_input_source !== JSON.stringify(first.source) || source.bytes - 1 <= first.source.bytes || first.source.event === source.event || exchange.user_messages || !/^new objective:/i.test(text2) || explicitOwnerSelection({ user_message: text2, previous: null })?.action !== "replace") throw new CheckpointRecoveryConflict();
+      const file2 = payload.transcript_path;
+      const current2 = source;
+      const key2 = { host, session_id: sessionId, cwd: scope.cwd };
+      const generation2 = readContextGeneration(key2);
+      const { floor, boundary, assertCurrent } = await restartCaptureFloor(file2, current2, payload.cursorStop);
+      const assertWritable = async () => {
+        signal.throwIfAborted();
+        await ensureCaptureAllowed(identity);
+        await recheckCaptureBinding(ctx, scope.cwd, identity);
+        if (hasCaptureGap(host, sessionId) || !contextGenerationMatches(key2, generation2) || !await inputs.isIsolatedFirstInput(first.id) || checkpointFingerprint(await inputs.pendingInputs()) !== checkpointFingerprint(pending) || checkpointFingerprint(await journal.pending()) !== checkpointFingerprint(writes)) throw new CheckpointRecoveryConflict();
+        await assertCurrent();
+        signal.throwIfAborted();
+      };
+      await assertWritable();
+      if (nativeCursor) await inputs.reserveRestart(current2);
+      const result2 = await writeSessionWorkingMemory(ctx.api, {
+        sessionId,
+        userId: identity.userId,
+        accountId: identity.accountId,
+        projectId: identity.projectId,
+        userMessage: text2,
+        agentMessage: "",
+        restart: "create-only",
+        signal,
+        assertWritable
+      });
+      await assertWritable();
+      const next = new CheckpointInputJournal({ ...identity, captureBoundary: boundary });
+      await next.confirm(
+        { documentId: result2.documentId, version: result2.version },
+        { ...current2, boundary },
+        []
+      );
+      await recordCaptureGap(scope, async () => floor, transcriptSessionId, true);
+      await ensureCaptureAllowed({ ...identity, captureBoundary: boundary });
+      return { status: "confirmed", reason: result2.status };
+    }
     if (acknowledge || needsFreshCheckpoint(identity.captureBoundary, receipt)) {
       if (!routing.confirmedRoute || pending.length || (await journal.pending()).length)
         throw new CheckpointRecoveryConflict();
       const text2 = exchange.user_message.trim();
       if (!explicitSessionCancellation(text2, null) && (isIgnorablePrompt(text2) || isDependentOwnerTurn(exchange.user_messages?.[0] ?? text2)))
         return { status: "unconfirmed", reason: "checkpoint_gap" };
+      if (nativeCursor) await inputs.reserveRestart(source);
       const result2 = await writeSessionWorkingMemory(ctx.api, {
         sessionId,
         userId: identity.userId,
@@ -44781,9 +45133,9 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
         agentMessage: exchange.agent_message,
         restart: true,
         signal,
-        assertWritable: () => ensureCaptureAllowed(identity)
+        assertWritable: recheck
       });
-      await ensureCaptureAllowed(identity);
+      await recheck();
       await inputs.confirm({ documentId: result2.documentId, version: result2.version }, source, []);
       await acknowledge?.();
       return hasCaptureGap(host, sessionId) ? { status: "unconfirmed", reason: "checkpoint_gap" } : { status: "confirmed", reason: result2.status };
@@ -44798,7 +45150,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       journal,
       signal,
       verifiedInputIds: pending.map((item) => item.id),
-      assertWritable: () => ensureCaptureAllowed(identity),
+      assertWritable: recheck,
       inputs,
       source
     });
@@ -44806,6 +45158,10 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
     log(`working memory: ${result.status} (v${result.version})`);
     return { status: "confirmed", reason: result.status };
   } catch (err) {
+    if (interrupted) {
+      await isolateDeniedTurn(err, sessionId, routing.accountId, payload.transcript_path);
+      return { status: "unconfirmed", reason: "checkpoint_quarantined" };
+    }
     if (err instanceof ProtectedCheckpointError)
       return { status: "unconfirmed", reason: "checkpoint_protected" };
     if (err instanceof CaptureVerificationError)
@@ -44825,9 +45181,15 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       status: "unconfirmed",
       reason: err instanceof CheckpointRecoveryConflict ? "checkpoint_conflict" : "checkpoint_failed"
     };
+  } finally {
+    await releaseCapture?.().catch(() => {
+    });
   }
 }
 async function runStopHandler(payload, opts = {}) {
+  return runCaptureHandler(payload, opts, false);
+}
+async function runCaptureHandler(payload, opts, cursorEnd) {
   const started = Date.now();
   const limit = process.env.MEMLIN_LIGHT_WORKER === "1" ? 35e3 : 11500;
   const deadlineAt = Math.min(opts.deadlineAt ?? Infinity, started + limit);
@@ -44841,7 +45203,7 @@ async function runStopHandler(payload, opts = {}) {
   let result;
   let receipt;
   const cutoff = { status: "unconfirmed", reason: "deadline_exceeded" };
-  const gate = await enforceDoneMeansDeployed(
+  const gate = cursorEnd ? null : await enforceDoneMeansDeployed(
     payload,
     deadlineAt - Math.min(3e3, Math.max(0, (deadlineAt - started) / 3))
   );
@@ -44862,7 +45224,7 @@ async function runStopHandler(payload, opts = {}) {
       result = await withHookDeadline(
         (signal) => handleStop(payload, opts, {
           deadlineAt,
-          checkpointOnly: gate ? "done_gate" : void 0,
+          checkpointOnly: cursorEnd ? "cursor_session_end" : gate ? "done_gate" : void 0,
           signal: AbortSignal.any([signal, network.signal]),
           network,
           mark,
@@ -44885,7 +45247,7 @@ async function runStopHandler(payload, opts = {}) {
   }
   if (result.status === "unconfirmed") {
     process.stderr.write(
-      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
+      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_quarantined" ? "[memlin] The first checkpoint after a capture cutoff is unconfirmed. Pending work stays isolated locally. Start a new session and restate the objective.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
 `
     );
   }
@@ -44937,6 +45299,8 @@ async function handleStop(payload, opts, {
   const host = opts.urgentDecisionHost ?? "antigravity" ?? "claude-code";
   const failedGate = async (reason, routing2) => {
     if (stopSessionId) {
+      if (ctx && routing2 && await duplicateCursorCompletion(ctx, payload, routing2).catch(() => false))
+        return { status: "skipped", reason: "duplicate_checkpoint" };
       const config2 = ctx?.config ?? await readConfig();
       if (config2) {
         if (!ctx) applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
@@ -44967,6 +45331,8 @@ async function handleStop(payload, opts, {
   if (routing.lookupFailed && !readOnly) return failedGate("routing_unavailable");
   if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
   if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
+  if (checkpointOnly === "cursor_session_end" && (!routing.confirmedRoute || routing.hazard !== "none"))
+    return { status: "skipped", reason: "binding_mismatch" };
   const light = await ctx.api.lightStatus(routing.accountId, {
     maxRetries: 1,
     signal: AbortSignal.timeout(3500)
@@ -44985,7 +45351,8 @@ async function handleStop(payload, opts, {
     await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
     });
   }
-  if (checkpointOnly && light?.active) return { status: "skipped", reason: checkpointOnly };
+  if (checkpointOnly && light?.active)
+    return { status: "skipped", reason: checkpointOnly === "cursor_session_end" ? "light_capture_disabled" : checkpointOnly };
   if (light?.active && !readOnly && hasCaptureGap(host, stopSessionId))
     return { status: "unconfirmed", reason: "checkpoint_gap" };
   if (light?.active && process.env.MEMLIN_LIGHT_WORKER !== "1") {
@@ -45003,7 +45370,7 @@ async function handleStop(payload, opts, {
   const checkpoint = readOnly ? { status: "skipped", reason: "read_only" } : await maybeUpsertWorkingMemory(ctx, payload, routing, host, signal);
   captureReceipt(checkpoint);
   mark("checkpoint");
-  if (checkpointOnly || recovering || signal.aborted || hasCaptureGap(host, stopSessionId))
+  if (checkpointOnly || recovering || checkpoint.reason === "checkpoint_quarantined" || signal.aborted || hasCaptureGap(host, stopSessionId))
     return checkpoint;
   const remaining = deadlineAt - Date.now();
   const optionalMs = Math.min(4e3, remaining - (opts.urgentDecisionHost ? 3850 : 800));

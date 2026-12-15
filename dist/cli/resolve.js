@@ -21317,6 +21317,13 @@ var init_job_dispatch = __esm({
   }
 });
 
+// packages/shared/dist/inbox-triage-request.js
+var init_inbox_triage_request = __esm({
+  "packages/shared/dist/inbox-triage-request.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/proposal-lifecycle.js
 var init_proposal_lifecycle = __esm({
   "packages/shared/dist/proposal-lifecycle.js"() {
@@ -26552,6 +26559,7 @@ var init_dist = __esm({
     init_model_price_promotion();
     init_update_feed();
     init_job_dispatch();
+    init_inbox_triage_request();
     init_proposal_lifecycle();
     init_model_lifecycle_parser();
     init_model_current_parser();
@@ -28230,12 +28238,13 @@ function rememberFloor(state, sessionId, floor) {
 }
 async function unchangedTranscript(handle, transcriptPath, before) {
   const [after, linked] = await Promise.all([handle.stat(), fs6.lstat(transcriptPath)]);
-  return [after, linked].every(
-    (s) => s.isFile() && s.dev === before.dev && s.ino === before.ino && s.size === before.size && s.mtimeMs === before.mtimeMs && s.ctimeMs === before.ctimeMs
-  );
+  return [after, linked].every((stat) => sameTranscript(before, stat));
+}
+function sameTranscript(before, stat) {
+  return stat.isFile() && stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size && stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
 }
 var HASH_CHUNK_BYTES = 1024 * 1024;
-async function fingerprintPrefix(handle, bytes) {
+async function fingerprintPrefix(handle, bytes, throughLineFeed) {
   const hash3 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
@@ -28255,6 +28264,8 @@ async function fingerprintPrefix(handle, bytes) {
     offset2 += bytesRead;
   }
   chars += decoder.end().length;
+  if (throughLineFeed !== void 0 && hash3.copy().update("\n").digest("hex") !== throughLineFeed)
+    throw new CaptureVerificationError();
   return { chars, sha256: hash3.digest("hex") };
 }
 function verifiedFloorShape(floor) {
@@ -28424,7 +28435,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.78";
+  cachedAgentVersion = "0.1.79";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30097,7 +30108,7 @@ function buildStaleBundleNotice(entry, failureDetail) {
   const age = humanizeAge(Date.now() - entry.resolved_at);
   return [
     `# \u26A0 STALE MEMLIN CONTEXT \u2014 live resolve failed: backend unreachable (${failureDetail}).`,
-    `# Serving the last successful bundle for this project, resolved ${age} ago for task ${JSON.stringify(entry.task.slice(0, 140))}.`,
+    entry.task ? `# Serving the last successful bundle for this project, resolved ${age} ago for task ${JSON.stringify(entry.task.slice(0, 140))}.` : `# Serving the last successful bundle for this project, resolved ${age} ago. The earlier task was omitted.`,
     "# Treat as possibly out of date. Memory writes and fresh resolves are unavailable until the backend recovers."
   ].join("\n");
 }
@@ -30128,10 +30139,174 @@ import { promises as fs19, constants as fsConstants3 } from "node:fs";
 // packages/plugin-core/src/checkpoint-journal.ts
 init_dist();
 init_atomic_rename();
-import { constants as constants3, promises as fs11 } from "node:fs";
+import { constants as constants4, promises as fs12 } from "node:fs";
 import { createHash as createHash5, randomUUID as randomUUID8 } from "node:crypto";
-import os14 from "node:os";
+import os15 from "node:os";
+import path16 from "node:path";
+
+// packages/plugin-core/src/state.ts
+import { constants as constants3, promises as fs11 } from "node:fs";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+init_atomic_rename();
 import path15 from "node:path";
+import os14 from "node:os";
+import crypto5 from "node:crypto";
+var STATE_FILE = path15.join(os14.homedir(), ".config", "memlin", "state.json");
+function missing(error40) {
+  return error40?.code === "ENOENT";
+}
+async function lockScopedDirectory(root, signal) {
+  if (!signal) return acquireScopedDirectory(root);
+  const candidate = await fs11.mkdtemp(path15.join(root, "pending-"));
+  const marker = process.pid + "." + crypto5.randomUUID();
+  try {
+    await fs11.writeFile(path15.join(candidate, marker), "", { flag: "wx", mode: 384 });
+    return await acquireScopedDirectory(root, { signal, candidate, marker });
+  } catch (error40) {
+    await fs11.unlink(path15.join(candidate, marker)).catch(() => {
+    });
+    await fs11.rmdir(candidate).catch(() => {
+    });
+    throw error40;
+  }
+}
+async function acquireScopedDirectory(root, capture) {
+  const dir = path15.join(root, "write.lock");
+  const owner = path15.join(dir, capture?.marker ?? process.pid + "." + crypto5.randomUUID());
+  const deadline = Date.now() + 5e3;
+  for (; ; ) {
+    capture?.signal.throwIfAborted();
+    try {
+      if (capture) await fs11.rename(capture.candidate, dir);
+      else await fs11.mkdir(dir, { mode: 448 });
+      break;
+    } catch (error40) {
+      const code = error40.code;
+      if (code !== "EEXIST" && !(capture && (code === "ENOTEMPTY" || code === "EPERM"))) throw error40;
+      if (Date.now() >= deadline) throw new Error("Document sync is busy. Retry shortly.");
+      try {
+        if (!(await fs11.lstat(dir)).isDirectory()) throw new Error("Unsafe document lock");
+        const files = await fs11.readdir(dir);
+        if (capture && !files.length) await fs11.rmdir(dir);
+        const file2 = files[0];
+        if (files.length === 1 && file2 && /^\d+\.[a-f0-9-]{36}$/.test(file2)) {
+          try {
+            process.kill(Number(file2.split(".")[0]), 0);
+          } catch (e) {
+            if (e.code === "ESRCH") {
+              await fs11.unlink(path15.join(dir, file2));
+              await fs11.rmdir(dir);
+            }
+          }
+        }
+      } catch (e) {
+        if (!missing(e) && !(capture && e.code === "ENOTEMPTY")) throw e;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+  try {
+    if (!capture) await fs11.writeFile(owner, "", { flag: "wx", mode: 384 });
+  } catch (error40) {
+    await fs11.rmdir(dir).catch(() => {
+    });
+    throw error40;
+  }
+  return async () => {
+    await fs11.unlink(owner);
+    await fs11.rmdir(dir).catch((error40) => {
+      if (!capture || !missing(error40) && error40.code !== "ENOTEMPTY") throw error40;
+    });
+  };
+}
+var MAX_LAST_RESOLVE_SESSIONS = 32;
+async function readState(strict = false) {
+  try {
+    const raw = await fs11.readFile(STATE_FILE, "utf8");
+    return JSON.parse(raw);
+  } catch (error40) {
+    if (strict && error40.code !== "ENOENT") throw error40;
+    return { documents: {} };
+  }
+}
+async function writeState(state) {
+  await fs11.mkdir(path15.dirname(STATE_FILE), { recursive: true });
+  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+  await fs11.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
+  await atomicRename(tmp, STATE_FILE);
+}
+var LOCK_DIR = `${STATE_FILE}.lock`;
+var LOCK_STALE_MS = 2e3;
+var LOCK_WAIT_MS = 2e3;
+var LOCK_RETRY_MS = 50;
+async function acquireStateLock() {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  await fs11.mkdir(path15.dirname(LOCK_DIR), { recursive: true }).catch(() => {
+  });
+  for (; ; ) {
+    try {
+      await fs11.mkdir(LOCK_DIR);
+      return true;
+    } catch {
+      try {
+        const stat = await fs11.stat(LOCK_DIR);
+        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+          await fs11.rmdir(LOCK_DIR).catch(() => {
+          });
+          continue;
+        }
+      } catch {
+        if (Date.now() >= deadline) return false;
+        continue;
+      }
+      if (Date.now() >= deadline) return false;
+      await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
+    }
+  }
+}
+async function releaseStateLock() {
+  await fs11.rmdir(LOCK_DIR).catch(() => {
+  });
+}
+async function updateState(mutate, opts = {}) {
+  const locked = await acquireStateLock();
+  if (!locked && opts.requireLock) throw new Error("Local state is busy");
+  try {
+    const state = await readState(opts.requireLock);
+    await mutate(state);
+    await writeState(state);
+    return state;
+  } finally {
+    if (locked) await releaseStateLock();
+  }
+}
+function getLastResolveForSession(state, sessionId) {
+  if (sessionId) {
+    return state.last_resolves?.[sessionId] ?? (state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0);
+  }
+  return state.last_resolve?.session_id ? void 0 : state.last_resolve;
+}
+function cacheLastResolve(state, entry) {
+  state.last_resolve = entry;
+  if (!entry.session_id) return;
+  state.last_resolves ??= {};
+  state.last_resolves[entry.session_id] = entry;
+  const entries2 = Object.entries(state.last_resolves);
+  if (entries2.length <= MAX_LAST_RESOLVE_SESSIONS) return;
+  entries2.sort(([, a], [, b]) => b.resolved_at - a.resolved_at).slice(MAX_LAST_RESOLVE_SESSIONS).forEach(([sessionId]) => {
+    delete state.last_resolves?.[sessionId];
+  });
+}
+async function recordLastResolve(entry) {
+  try {
+    await updateState((state) => {
+      cacheLastResolve(state, entry);
+    });
+  } catch {
+  }
+}
+
+// packages/plugin-core/src/checkpoint-journal.ts
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
@@ -30156,13 +30331,13 @@ var CheckpointJournal = class {
   identity;
   root;
   directory;
-  constructor(identity, root = path15.join(os14.homedir(), ".config", "memlin", "checkpoint-writes")) {
+  constructor(identity, root = path16.join(os15.homedir(), ".config", "memlin", "checkpoint-writes")) {
     const url2 = new URL(identity.serviceUrl);
     if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(identity.sessionId))
       throw new Error("Invalid checkpoint journal identity");
     this.identity = { ...identity, serviceUrl: url2.href.replace(/\/+$/, "") };
     this.root = root;
-    this.directory = path15.join(root, checkpointFingerprint(this.identity));
+    this.directory = path16.join(root, checkpointFingerprint(this.identity));
   }
   assertScope(input) {
     if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId)
@@ -30171,8 +30346,8 @@ var CheckpointJournal = class {
   async safeDirectory(create) {
     try {
       for (const directory of [this.root, this.directory]) {
-        if (create) await fs11.mkdir(directory, { recursive: true, mode: 448 });
-        const stat = await fs11.lstat(directory);
+        if (create) await fs12.mkdir(directory, { recursive: true, mode: 448 });
+        const stat = await fs12.lstat(directory);
         if (!stat.isDirectory() || stat.isSymbolicLink())
           throw new Error("Unsafe checkpoint journal directory");
       }
@@ -30208,15 +30383,15 @@ var CheckpointJournal = class {
   }
   async pending() {
     if (!await this.safeDirectory(false)) return [];
-    const names = (await fs11.readdir(this.directory)).filter((name) => name.endsWith(".json"));
+    const names = (await fs12.readdir(this.directory)).filter((name) => name.endsWith(".json"));
     if (names.length > 8) throw new Error("Checkpoint journal capacity exceeded");
     const result = [];
     for (const name of names) {
       if (!/^[a-f0-9]{64}\.json$/.test(name))
         throw new Error("Invalid checkpoint journal filename");
-      const handle = await fs11.open(
-        path15.join(this.directory, name),
-        constants3.O_RDONLY | constants3.O_NOFOLLOW
+      const handle = await fs12.open(
+        path16.join(this.directory, name),
+        constants4.O_RDONLY | constants4.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -30248,21 +30423,21 @@ var CheckpointJournal = class {
     if (pending.some((item) => item.id === id)) return id;
     if (pending.length >= 8) throw new Error("Checkpoint journal capacity exceeded");
     await this.safeDirectory(true);
-    const temporary = path15.join(this.directory, `${id}.${randomUUID8()}.tmp`);
-    const handle = await fs11.open(temporary, "wx", 384);
+    const temporary = path16.join(this.directory, `${id}.${randomUUID8()}.tmp`);
+    const handle = await fs12.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
       await handle.sync();
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path15.join(this.directory, `${id}.json`));
+    await atomicRename(temporary, path16.join(this.directory, `${id}.json`));
     return id;
   }
   async acknowledge(id) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint journal acknowledgement");
     if (!await this.safeDirectory(false)) return;
-    await fs11.unlink(path15.join(this.directory, `${id}.json`)).catch((error40) => {
+    await fs12.unlink(path16.join(this.directory, `${id}.json`)).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
     });
   }
@@ -30302,8 +30477,61 @@ function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
 }
 var CheckpointInputJournal = class extends CheckpointJournal {
-  constructor(identity, root = path15.join(os14.homedir(), ".config", "memlin", "checkpoint-inputs")) {
+  constructor(identity, root = path16.join(os15.homedir(), ".config", "memlin", "checkpoint-inputs")) {
     super(identity, root);
+  }
+  captureGuards() {
+    return this.directory + ".capture";
+  }
+  /** Serialize overlapping native lifecycle events only within this exact
+   * service, actor, account, project, session and privacy boundary. */
+  async lockCapture(signal) {
+    await this.safeDirectory(true);
+    const guards = this.captureGuards();
+    await fs12.mkdir(guards, { recursive: true, mode: 448 });
+    if (!(await fs12.lstat(guards)).isDirectory()) throw new CheckpointRecoveryConflict();
+    return lockScopedDirectory(guards, signal);
+  }
+  /** A fresh start cannot enter the ordinary replay queue. Retain just the
+   * last attempted prefix, never its text. The caller holds lockCapture and
+   * verifies any previous prefix against disk before advancing past it. */
+  async restartAttempt() {
+    const handle = await fs12.open(
+      path16.join(this.captureGuards(), "restart"),
+      constants4.O_RDONLY | constants4.O_NOFOLLOW | constants4.O_NONBLOCK
+    ).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+      return null;
+    });
+    if (!handle) return null;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 1024) throw new CheckpointRecoveryConflict();
+      const value = JSON.parse(await handle.readFile("utf8"));
+      if (!validSource(value) || value.boundary !== this.identity.captureBoundary)
+        throw new CheckpointRecoveryConflict();
+      return value;
+    } finally {
+      await handle.close();
+    }
+  }
+  async reserveRestart(source) {
+    if (!validSource(source) || source.boundary !== this.identity.captureBoundary)
+      throw new CheckpointRecoveryConflict();
+    const prior = await this.restartAttempt();
+    if (prior && (source.bytes <= prior.bytes || prior.transcript !== source.transcript))
+      throw new CheckpointRecoveryConflict();
+    const target = path16.join(this.captureGuards(), "restart");
+    const temporary = target + "." + randomUUID8();
+    const handle = await fs12.open(temporary, "wx", 384);
+    try {
+      const { transcript, boundary, sha256, bytes, event } = source;
+      await handle.writeFile(JSON.stringify({ transcript, boundary, sha256, bytes, event }));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, target);
   }
   // The foreground hook has no server route yet. This digest-only index
   // tells it to bypass cached/daemon output, never which account to use.
@@ -30311,8 +30539,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   // can supply recovery input after current routing and policy checks.
   indexDirectory() {
     const { serviceUrl, userId, sessionId, captureBoundary } = this.identity;
-    return path15.join(
-      path15.dirname(this.directory),
+    return path16.join(
+      path16.dirname(this.directory),
       "sessions",
       checkpointFingerprint([serviceUrl, userId, sessionId, captureBoundary])
     );
@@ -30321,8 +30549,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     const directory = this.indexDirectory();
     let scopes;
     try {
-      if (!(await fs11.lstat(directory)).isDirectory()) return true;
-      scopes = await fs11.readdir(directory);
+      if (!(await fs12.lstat(directory)).isDirectory()) return true;
+      scopes = await fs12.readdir(directory);
     } catch (error40) {
       if (error40.code === "ENOENT") return false;
       throw error40;
@@ -30330,25 +30558,35 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     if (scopes.length > 16) return true;
     for (const scope of scopes) {
       if (!/^[a-f0-9]{64}$/.test(scope)) return true;
-      const route = path15.join(path15.dirname(this.directory), scope);
-      if (!(await fs11.lstat(route)).isDirectory() || (await fs11.readdir(route)).some(
+      const route = path16.join(path16.dirname(this.directory), scope);
+      if (!(await fs12.lstat(route)).isDirectory() || (await fs12.readdir(route)).some(
         (name) => name.endsWith(".input") || name.endsWith(".uncertain")
       ))
         return true;
     }
     return false;
   }
+  /** Only an interrupted *first* create is eligible to move to a new
+   * namespace. A read anchor, another indexed route, a deferred decision,
+   * even an unfinished file means we cannot establish that narrow case. */
+  async isIsolatedFirstInput(id) {
+    const index = this.indexDirectory();
+    if (!await this.safeDirectory(false) || !(await fs12.lstat(index)).isDirectory()) return false;
+    const scopes = await fs12.readdir(index);
+    const files = await fs12.readdir(this.directory);
+    return scopes.length === 1 && scopes[0] === path16.basename(this.directory) && files.length === 1 && files[0] === id + ".input";
+  }
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
-    const names = (await fs11.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
+    const names = (await fs12.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
     if (names.length > (suffix === "input" ? 9 : 64)) throw new CheckpointInputCapacityError();
     const result = [];
     for (const name of names) {
       if (!new RegExp(`^[a-f0-9]{64}\\.${suffix}$`).test(name))
         throw new Error("Invalid checkpoint input filename");
-      const handle = await fs11.open(
-        path15.join(this.directory, name),
-        constants3.O_RDONLY | constants3.O_NOFOLLOW
+      const handle = await fs12.open(
+        path16.join(this.directory, name),
+        constants4.O_RDONLY | constants4.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -30371,21 +30609,21 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     await this.safeDirectory(true);
     if (suffix === "input" || suffix === "receipt" && record2.uncertain === true) {
       const index = this.indexDirectory();
-      await fs11.mkdir(index, { recursive: true, mode: 448 });
-      if (!(await fs11.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
-      await fs11.writeFile(path15.join(index, path15.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
+      await fs12.mkdir(index, { recursive: true, mode: 448 });
+      if (!(await fs12.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
+      await fs12.writeFile(path16.join(index, path16.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
     }
-    const temporary = path15.join(this.directory, `${id}.${randomUUID8()}.tmp`);
-    const handle = await fs11.open(temporary, "wx", 384);
+    const temporary = path16.join(this.directory, `${id}.${randomUUID8()}.tmp`);
+    const handle = await fs12.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
       await handle.sync();
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path15.join(this.directory, `${id}.${suffix}`));
+    await atomicRename(temporary, path16.join(this.directory, `${id}.${suffix}`));
     return id;
   }
   async readInputs(suffix) {
@@ -30417,8 +30655,8 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       throw new CheckpointRecoveryConflict();
     for (const { id } of inputs) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new CheckpointRecoveryConflict();
-      const src = path15.join(this.directory, id);
-      await fs11.link(src + ".input", src + ".deferred").catch((error40) => {
+      const src = path16.join(this.directory, id);
+      await fs12.link(src + ".input", src + ".deferred").catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
     }
@@ -30526,7 +30764,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       "receipt"
     );
     if (uncertain)
-      await fs11.writeFile(path15.join(this.directory, receiptId + ".uncertain"), "", {
+      await fs12.writeFile(path16.join(this.directory, receiptId + ".uncertain"), "", {
         flag: "wx",
         mode: 384
       }).catch((error40) => {
@@ -30534,13 +30772,13 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       });
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
-      await fs11.unlink(path15.join(this.directory, `${id}.input`)).catch((error40) => {
+      await fs12.unlink(path16.join(this.directory, `${id}.input`)).catch((error40) => {
         if (error40.code !== "ENOENT") throw error40;
       });
     }
     for (const entry of await this.records("baseline")) {
       if (ids.includes(entry.inputId))
-        await fs11.unlink(path15.join(this.directory, `${entry.id}.baseline`)).catch(() => {
+        await fs12.unlink(path16.join(this.directory, `${entry.id}.baseline`)).catch(() => {
         });
     }
     const receipts = (await this.records("receipt")).sort(
@@ -30548,11 +30786,11 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     );
     for (const old of receipts) {
       if (old.uncertain && old.version < version3.version)
-        await fs11.unlink(path15.join(this.directory, old.id + ".uncertain")).catch(() => {
+        await fs12.unlink(path16.join(this.directory, old.id + ".uncertain")).catch(() => {
         });
     }
     for (const old of receipts.slice(8))
-      await fs11.unlink(path15.join(this.directory, `${old.id}.receipt`)).catch(() => {
+      await fs12.unlink(path16.join(this.directory, `${old.id}.receipt`)).catch(() => {
       });
   }
 };
@@ -30562,8 +30800,8 @@ init_workspace_binding();
 
 // packages/plugin-core/src/done-gate.ts
 init_companion_client();
-import { promises as fs15 } from "node:fs";
-import path21 from "node:path";
+import { promises as fs16 } from "node:fs";
+import path22 from "node:path";
 
 // node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
 var astralIdentifierCodes = [509, 0, 227, 0, 150, 4, 294, 9, 1368, 2, 2, 1, 6, 3, 41, 2, 5, 0, 166, 1, 574, 3, 9, 9, 7, 9, 32, 4, 318, 1, 78, 5, 71, 10, 50, 3, 123, 2, 54, 14, 32, 10, 3, 1, 11, 3, 46, 10, 8, 0, 46, 9, 7, 2, 37, 13, 2, 9, 6, 1, 45, 0, 13, 2, 49, 13, 9, 3, 2, 11, 83, 11, 7, 0, 3, 0, 158, 11, 6, 9, 7, 3, 56, 1, 2, 6, 3, 1, 3, 2, 10, 0, 11, 1, 3, 6, 4, 4, 68, 8, 2, 0, 3, 0, 2, 3, 2, 4, 2, 0, 15, 1, 83, 17, 10, 9, 5, 0, 82, 19, 13, 9, 214, 6, 3, 8, 28, 1, 83, 16, 16, 9, 82, 12, 9, 9, 7, 19, 58, 14, 5, 9, 243, 14, 166, 9, 71, 5, 2, 1, 3, 3, 2, 0, 2, 1, 13, 9, 120, 6, 3, 6, 4, 0, 29, 9, 41, 6, 2, 3, 9, 0, 10, 10, 47, 15, 199, 7, 137, 9, 54, 7, 2, 7, 17, 9, 57, 21, 2, 13, 123, 5, 4, 0, 2, 1, 2, 6, 2, 0, 9, 9, 49, 4, 2, 1, 2, 4, 9, 9, 55, 9, 266, 3, 10, 1, 2, 0, 49, 6, 4, 4, 14, 10, 5350, 0, 7, 14, 11465, 27, 2343, 9, 87, 9, 39, 4, 60, 6, 26, 9, 535, 9, 470, 0, 2, 54, 8, 3, 82, 0, 12, 1, 19628, 1, 4178, 9, 519, 45, 3, 22, 543, 4, 4, 5, 9, 7, 3, 6, 31, 3, 149, 2, 1418, 49, 513, 54, 5, 49, 9, 0, 15, 0, 23, 4, 2, 14, 1361, 6, 2, 16, 3, 6, 2, 1, 2, 4, 101, 0, 161, 6, 10, 9, 357, 0, 62, 13, 499, 13, 245, 1, 2, 9, 233, 0, 3, 0, 8, 1, 6, 0, 475, 6, 110, 6, 6, 9, 4759, 9, 787719, 239];
@@ -36215,24 +36453,24 @@ Parser.acorn = {
 
 // packages/plugin-core/src/done-gate-checkouts.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { existsSync as existsSync3, promises as fs14, realpathSync as realpathSync3 } from "node:fs";
-import path20 from "node:path";
+import { existsSync as existsSync3, promises as fs15, realpathSync as realpathSync3 } from "node:fs";
+import path21 from "node:path";
 
 // packages/plugin-core/src/edit-activity.ts
 import { execSync } from "node:child_process";
 import { realpathSync as realpathSync2 } from "node:fs";
-import path19 from "node:path";
-import os16 from "node:os";
+import path20 from "node:path";
+import os17 from "node:os";
 
 // packages/plugin-core/src/project-resolver.ts
-import { existsSync, promises as fs13, readdirSync as readdirSync2, readFileSync as readFileSync4, lstatSync } from "node:fs";
-import path17 from "node:path";
+import { existsSync, promises as fs14, readdirSync as readdirSync2, readFileSync as readFileSync4, lstatSync } from "node:fs";
+import path18 from "node:path";
 init_workspace_binding();
 
 // packages/plugin-core/src/auto-bind.ts
 init_workspace_binding();
-import { promises as fs12 } from "node:fs";
-import path16 from "node:path";
+import { promises as fs13 } from "node:fs";
+import path17 from "node:path";
 
 // packages/plugin-core/src/project-resolver.ts
 init_companion_client();
@@ -36265,12 +36503,12 @@ var WORKSPACE_ENV_VARS = [
 function runtimeCwd(fallback = process.cwd()) {
   for (const name of WORKSPACE_ENV_VARS) {
     const raw = process.env[name]?.trim();
-    if (raw && path17.isAbsolute(raw)) return path17.resolve(raw);
+    if (raw && path18.isAbsolute(raw)) return path18.resolve(raw);
   }
-  return path17.resolve(fallback);
+  return path18.resolve(fallback);
 }
 async function resolveProject(api, cwd, configProjectId) {
-  const absCwd = path17.resolve(cwd);
+  const absCwd = path18.resolve(cwd);
   const remotes = detectGitRemotes(cwd);
   const hasGitRemote = remotes.length > 0;
   let serverFailure;
@@ -36330,9 +36568,9 @@ function readGitRemote(cwd) {
     return readFileSync4(file2, "utf8");
   };
   try {
-    let root = path17.resolve(cwd);
+    let root = path18.resolve(cwd);
     for (; ; ) {
-      const marker = path17.join(root, ".git");
+      const marker = path18.join(root, ".git");
       if (existsSync(marker)) {
         const info = lstatSync(marker);
         if (info.isSymbolicLink()) return null;
@@ -36340,12 +36578,12 @@ function readGitRemote(cwd) {
         if (info.isFile()) {
           const match = /^gitdir:\s*(.+)$/m.exec(read2(marker));
           if (!match) return null;
-          directory = path17.resolve(root, match[1].trim());
+          directory = path18.resolve(root, match[1].trim());
         }
-        const common2 = path17.join(directory, "commondir");
-        if (existsSync(common2)) directory = path17.resolve(directory, read2(common2).trim());
+        const common2 = path18.join(directory, "commondir");
+        if (existsSync(common2)) directory = path18.resolve(directory, read2(common2).trim());
         let origin = false;
-        for (const line of read2(path17.join(directory, "config")).split(/\r?\n/)) {
+        for (const line of read2(path18.join(directory, "config")).split(/\r?\n/)) {
           if (/^\s*\[/.test(line)) origin = /^\s*\[remote\s+"origin"\]\s*(?:[#;].*)?$/.test(line);
           else if (origin) {
             const match = /^\s*url\s*=\s*(.*?)\s*$/.exec(line);
@@ -36354,7 +36592,7 @@ function readGitRemote(cwd) {
         }
         return null;
       }
-      const parent = path17.dirname(root);
+      const parent = path18.dirname(root);
       if (parent === root) return null;
       root = parent;
     }
@@ -36375,8 +36613,8 @@ function detectGitRemotes(cwd) {
         continue;
       }
       scanned++;
-      const child = path17.join(cwd, entry.name);
-      if (!existsSync(path17.join(child, ".git"))) continue;
+      const child = path18.join(cwd, entry.name);
+      if (!existsSync(path18.join(child, ".git"))) continue;
       const remote = readGitRemote(child);
       if (remote && !out.includes(remote)) out.push(remote);
     }
@@ -36389,7 +36627,7 @@ function isWorkspaceActive(input) {
 }
 
 // packages/plugin-core/src/edit-broker-local.ts
-import crypto5 from "node:crypto";
+import crypto6 from "node:crypto";
 import {
   closeSync as closeSync2,
   existsSync as existsSync2,
@@ -36401,8 +36639,8 @@ import {
   rmSync,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import os15 from "node:os";
-import path18 from "node:path";
+import os16 from "node:os";
+import path19 from "node:path";
 import { execFileSync } from "node:child_process";
 
 // packages/plugin-core/src/done-gate-checkouts.ts
@@ -36413,105 +36651,10 @@ var MAX_DONE_GATE_TAIL_BYTES = 4 * 1024 * 1024;
 var DONE_GATE_HEAD_BYTES = 64 * 1024;
 
 // packages/plugin-core/src/heartbeat.ts
-import crypto6 from "node:crypto";
-import { promises as fs16 } from "node:fs";
-import os17 from "node:os";
-import path22 from "node:path";
-
-// packages/plugin-core/src/state.ts
-import { constants as constants4, promises as fs17 } from "node:fs";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
-import path23 from "node:path";
-import os18 from "node:os";
 import crypto7 from "node:crypto";
-var STATE_FILE = path23.join(os18.homedir(), ".config", "memlin", "state.json");
-var MAX_LAST_RESOLVE_SESSIONS = 32;
-async function readState(strict = false) {
-  try {
-    const raw = await fs17.readFile(STATE_FILE, "utf8");
-    return JSON.parse(raw);
-  } catch (error40) {
-    if (strict && error40.code !== "ENOENT") throw error40;
-    return { documents: {} };
-  }
-}
-async function writeState(state) {
-  await fs17.mkdir(path23.dirname(STATE_FILE), { recursive: true });
-  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-  await fs17.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
-  await atomicRename(tmp, STATE_FILE);
-}
-var LOCK_DIR = `${STATE_FILE}.lock`;
-var LOCK_STALE_MS = 2e3;
-var LOCK_WAIT_MS = 2e3;
-var LOCK_RETRY_MS = 50;
-async function acquireStateLock() {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  await fs17.mkdir(path23.dirname(LOCK_DIR), { recursive: true }).catch(() => {
-  });
-  for (; ; ) {
-    try {
-      await fs17.mkdir(LOCK_DIR);
-      return true;
-    } catch {
-      try {
-        const stat = await fs17.stat(LOCK_DIR);
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs17.rmdir(LOCK_DIR).catch(() => {
-          });
-          continue;
-        }
-      } catch {
-        if (Date.now() >= deadline) return false;
-        continue;
-      }
-      if (Date.now() >= deadline) return false;
-      await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
-    }
-  }
-}
-async function releaseStateLock() {
-  await fs17.rmdir(LOCK_DIR).catch(() => {
-  });
-}
-async function updateState(mutate, opts = {}) {
-  const locked = await acquireStateLock();
-  if (!locked && opts.requireLock) throw new Error("Local state is busy");
-  try {
-    const state = await readState(opts.requireLock);
-    await mutate(state);
-    await writeState(state);
-    return state;
-  } finally {
-    if (locked) await releaseStateLock();
-  }
-}
-function getLastResolveForSession(state, sessionId) {
-  if (sessionId) {
-    return state.last_resolves?.[sessionId] ?? (state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0);
-  }
-  return state.last_resolve?.session_id ? void 0 : state.last_resolve;
-}
-function cacheLastResolve(state, entry) {
-  state.last_resolve = entry;
-  if (!entry.session_id) return;
-  state.last_resolves ??= {};
-  state.last_resolves[entry.session_id] = entry;
-  const entries2 = Object.entries(state.last_resolves);
-  if (entries2.length <= MAX_LAST_RESOLVE_SESSIONS) return;
-  entries2.sort(([, a], [, b]) => b.resolved_at - a.resolved_at).slice(MAX_LAST_RESOLVE_SESSIONS).forEach(([sessionId]) => {
-    delete state.last_resolves?.[sessionId];
-  });
-}
-async function recordLastResolve(entry) {
-  try {
-    await updateState((state) => {
-      cacheLastResolve(state, entry);
-    });
-  } catch {
-  }
-}
+import { promises as fs17 } from "node:fs";
+import os18 from "node:os";
+import path23 from "node:path";
 
 // packages/plugin-core/src/deploy-broker.ts
 import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync6, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
@@ -36538,7 +36681,8 @@ function handoffCwd(fallback) {
 }
 var RESOLVE_TASK_MAX_CHARS = 4e3;
 function boundResolveTask(task) {
-  return task.length > RESOLVE_TASK_MAX_CHARS ? task.slice(0, RESOLVE_TASK_MAX_CHARS) : task;
+  if (task.length <= RESOLVE_TASK_MAX_CHARS) return task;
+  return task.slice(0, RESOLVE_TASK_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, "");
 }
 var PENDING_BUNDLE_DIR = "pending-bundles";
 var PENDING_BUNDLE_PRUNE_AGE_MS = 24 * 60 * 60 * 1e3;
@@ -36567,6 +36711,9 @@ function pendingBundleTurnIndexPath(cwd, host, sessionId, generation = INITIAL_C
 }
 function pendingBundlePathFor(cwd, host, sessionId, task, generation = INITIAL_CONTEXT_GENERATION, nonce) {
   return process.env.MEMLIN_RESOLVE_OUT ?? canonicalPendingBundlePathFor(cwd, host, sessionId, task, generation, nonce);
+}
+function reservedForHook({ inline_until }) {
+  return typeof inline_until === "number" && Number.isSafeInteger(inline_until) && inline_until > Date.now();
 }
 async function writePendingBundle(bundle) {
   if (!contextGenerationMatches(bundle, bundle.context_generation)) return;
@@ -36599,6 +36746,17 @@ async function writePendingBundle(bundle) {
   const inlineOnly = isCanonical && !!process.env.MEMLIN_RESOLVE_NONCE && !!bundle.session_id && bundle.hook_render?.complete === false && !bundle.stale && !bundle.checkpoint_key && !bundle.audit_id;
   if ((bundle.hook_render?.project_only || bundle.hook_render?.checkpoint_protected) && !inlineOnly)
     return;
+  if (process.env.MEMLIN_RESOLVE_CAPTURE_LEVEL) {
+    const nonce = process.env.MEMLIN_RESOLVE_NONCE;
+    if (!nonce || !process.send || !process.connected || !isCanonical || bundle.stale) return;
+    await new Promise((resolve) => {
+      process.send(
+        { nonce, bundle: { ...bundle, audit_id: null, inline_only: true } },
+        () => resolve()
+      );
+    });
+    return;
+  }
   const parent = path25.dirname(file2);
   await fs18.mkdir(parent, { recursive: true, mode: 448 });
   if (isCanonical) await fs18.chmod(parent, 448);
@@ -36618,16 +36776,22 @@ async function writePendingBundle(bundle) {
     let previous = null;
     try {
       const parsed = JSON.parse(await fs18.readFile(indexFile, "utf8"));
-      if (/^[a-f0-9]{64}\.json$/.test(parsed.file ?? "")) {
+      if (!reservedForHook(parsed) && /^[a-f0-9]{64}\.json$/.test(parsed.file ?? "")) {
         previous = path25.join(path25.dirname(indexFile), parsed.file);
       }
     } catch {
     }
     const indexTmp = `${indexFile}.${process.pid}.tmp`;
     try {
+      const inlineUntil = Number(process.env.MEMLIN_RESOLVE_INLINE_UNTIL);
+      const reserve = process.env.MEMLIN_RESOLVE_NONCE && Number.isSafeInteger(inlineUntil) && inlineUntil > Date.now();
       await fs18.writeFile(
         indexTmp,
-        JSON.stringify({ file: path25.basename(file2), completed_at: bundle.completed_at }),
+        JSON.stringify({
+          file: path25.basename(file2),
+          completed_at: bundle.completed_at,
+          ...reserve ? { inline_until: inlineUntil } : {}
+        }),
         { encoding: "utf8", mode: 384 }
       );
       await atomicRename(indexTmp, indexFile);
@@ -36665,6 +36829,7 @@ ${bundle.rendered}
       "</memlin-stale-context>"
     ].join("\n");
   }
+  if (bundle.reference_only) return compactInlineEnvelope(bundle.rendered);
   return [
     "<memlin-resolved-context>",
     "# Auto-resolved by Memlin \u2014 selected project context. Apply applicable skills; honor",
@@ -36983,7 +37148,7 @@ function truncateWorkingText(text2, max) {
 function priorCheckpointFromResolve(identity, scope, first, cached3, last) {
   const items = cached3?.result.bundle.session_working;
   const item = items?.[0];
-  if (!identity.projectId || !identity.captureBoundary || first.base !== null || first.source.boundary !== identity.captureBoundary || !scope.contextGeneration || !cached3 || cached3.service_url !== identity.serviceUrl || cached3.user_id !== identity.userId || cached3.account_id !== identity.accountId || cached3.project_id !== identity.projectId || cached3.session_id !== identity.sessionId || cached3.capture_boundary !== identity.captureBoundary || cached3.host !== scope.host || cached3.cwd !== scope.cwd || cached3.git_remote !== scope.gitRemote || cached3.context_generation !== scope.contextGeneration || cached3.task !== first.userMessage || cached3.result.bundle.required_core_status?.complete !== true || !last?.delivered || !last.had_content || !last.audit_id || last.audit_id !== cached3.result.audit_id || last.task !== first.userMessage || last.host !== scope.host || last.cwd !== scope.cwd || last.session_id !== identity.sessionId || last.context_generation !== scope.contextGeneration || last.checkpoint_key !== checkpointFingerprint([identity, null, null]) || items?.length !== 1 || !item || item.kind !== "memory" || !("memory_type" in item) || item.memory_type !== "working" || !item.body?.trim() || item.citation.author_id !== identity.userId || item.citation.path !== workingMemoryPath(identity.sessionId))
+  if (!identity.projectId || !identity.captureBoundary || first.base !== null || !first.userMessage?.trim() || first.source.boundary !== identity.captureBoundary || !scope.contextGeneration || !cached3 || cached3.service_url !== identity.serviceUrl || cached3.user_id !== identity.userId || cached3.account_id !== identity.accountId || cached3.project_id !== identity.projectId || cached3.session_id !== identity.sessionId || cached3.capture_boundary !== identity.captureBoundary || cached3.host !== scope.host || cached3.cwd !== scope.cwd || cached3.git_remote !== scope.gitRemote || cached3.context_generation !== scope.contextGeneration || cached3.task !== first.userMessage || cached3.result.bundle.required_core_status?.complete !== true || !last?.delivered || !last.had_content || !last.audit_id || last.audit_id !== cached3.result.audit_id || last.task !== first.userMessage || last.host !== scope.host || last.cwd !== scope.cwd || last.session_id !== identity.sessionId || last.context_generation !== scope.contextGeneration || last.checkpoint_key !== checkpointFingerprint([identity, null, null]) || items?.length !== 1 || !item || item.kind !== "memory" || !("memory_type" in item) || item.memory_type !== "working" || !item.body?.trim() || item.citation.author_id !== identity.userId || item.citation.path !== workingMemoryPath(identity.sessionId))
     return null;
   return {
     documentId: item.id,
@@ -37044,6 +37209,7 @@ async function writeSessionWorkingMemory(api, input) {
     if (docs.length > 1 || docs.some((doc) => doc.path !== path26)) {
       throw new Error("working memory lookup is ambiguous");
     }
+    if (input.restart === "create-only" && docs.length) throw new CheckpointRecoveryConflict();
     const previous2 = docs[0] ? await api.getDocument(docs[0].id, callOpts).catch((error40) => {
       if (error40 instanceof MemlinApiError && error40.status === 409) throw new ProtectedCheckpointError();
       throw error40;
@@ -37377,6 +37543,8 @@ async function writeSessionWorkingMemory(api, input) {
   }
   if (input.restart && (sessionContext?.uncertain || !cancelled && !sessionContext?.objective))
     throw new Error("A new owner objective or cancellation is required");
+  if (input.restart === "create-only" && sessionContext?.objective !== input.userMessage)
+    throw new CheckpointRecoveryConflict();
   const unprocessed = overflow && sessionContext?.uncertain;
   if (input.inputs && sessionContext?.uncertain) {
     if (replacingQueue || !unprocessed || !buffered || !overflowState)
@@ -37842,6 +38010,14 @@ function provenanceText(item) {
   const short = shortProvenance(source, task, capture);
   return short ? { text: short, warning } : null;
 }
+function provenanceWarningLine(item) {
+  const short = shortProvenance(
+    sourceCurrencyText(item),
+    taskOriginText(item),
+    captureOriginText(item)
+  );
+  return short ? `# !! provenance: ${short}` : null;
+}
 function provenanceLine(item) {
   const p = provenanceText(item);
   return p ? [`# ${p.warning ? "!! " : ""}provenance: ${p.text}`] : [];
@@ -38236,6 +38412,25 @@ function compileBundle(result, parsedTask, agent, options2 = {}) {
         out.push(renderItemXml("directive", item, { kind: item.kind }));
       }
       out.push("  </standing_directives>");
+    }
+    if (b.edit_conflicts?.length) {
+      out.push('  <edit_conflicts resolution_required="true">');
+      out.push("    Respect edit ownership. Use memlin_edit_coordination before editing.");
+      for (const conflict of b.edit_conflicts) {
+        const other = conflict.role === "owner" ? `waiter ${conflict.contender_session_short}` : `owner ${conflict.owner_session_short}`;
+        out.push(
+          `    <conflict id="${xmlAttr(conflict.id)}" role="${xmlAttr(conflict.role)}" path="${xmlAttr(conflict.path)}">${xmlText(other)}</conflict>`
+        );
+      }
+      out.push("  </edit_conflicts>");
+    }
+    if (b.collision_warnings?.length) {
+      out.push("  <collision_warnings>");
+      for (const warning of b.collision_warnings)
+        out.push(
+          `    <warning component="${xmlAttr(warning.component ?? "project-wide")}">${xmlText(warning.guidance)}</warning>`
+        );
+      out.push("  </collision_warnings>");
     }
     const openThreads = b.open_threads ?? [];
     if (openThreads.length > 0) {
@@ -38788,6 +38983,41 @@ function compileCodexHookBundle(result, task, verifiedSession = false) {
   const budget = scopedRecovery ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES - Buffer.byteLength(buildInlineDeliveryEnvelope({ rendered: "" })) : CODEX_ADDITIONAL_CONTEXT_MAX_BYTES - Buffer.byteLength(compactInlineEnvelope(""));
   return { ...fitHookBundle(result, task, "codex", budget), scopedRecovery };
 }
+function balanceHookMemory(source, admitted, maxBytes, measure) {
+  if (!admitted.length || source.length - admitted.length < 2) return admitted;
+  const selected = new Set(admitted);
+  const ordinary = (item) => item.kind === "memory" && (item.authority_tier === AUTHORITY_TIER.APPROVED_POLICY || item.authority_tier === AUTHORITY_TIER.HISTORICAL) && !item.below_gate && !item.match_source && item.similarity > 0;
+  const short = source.filter(
+    (item) => !selected.has(item) && !item.passage && Buffer.byteLength(item.body) <= 1200 && item.body.trim() && item.currency !== "sources_changed" && !provenanceWarningLine({
+      source_currency: item.source_currency,
+      task_origin: item.task_origin
+    })
+  );
+  if (short.length < 2) return admitted;
+  const rank = new Map(source.map((item, index) => [item, index]));
+  for (let index = admitted.length - 1; index >= 0; index--) {
+    const lead = admitted[index];
+    const position = rank.get(lead);
+    if (position === void 0 || !ordinary(lead) || lead.similarity >= 1) continue;
+    const leadBytes = Buffer.byteLength(lead.body);
+    const peers = short.filter(
+      (item) => rank.get(item) > position && ordinary(item) && item.authority_tier <= lead.authority_tier && item.similarity >= lead.similarity * 0.75 && Buffer.byteLength(item.body) * 2 <= leadBytes
+    ).slice(0, 4);
+    if (peers.length < 2) continue;
+    const before = admitted.slice(0, index);
+    const start = measure(before);
+    if (start >= maxBytes || measure([...before, lead]) - start <= (maxBytes - start) * 0.75)
+      continue;
+    const trial = new Set(selected);
+    trial.delete(lead);
+    for (const peer of peers) {
+      trial.add(peer);
+      if (measure(source.filter((item) => trial.has(item))) > maxBytes) trial.delete(peer);
+    }
+    if (trial.size > selected.size) return source.filter((item) => trial.has(item));
+  }
+  return admitted;
+}
 function fitHookBundle(result, task, host, bodyMaxBytes) {
   const render = (value) => compileBundle(value, task, host, { compact: true });
   const fits = (text2) => Buffer.byteLength(text2, "utf8") <= bodyMaxBytes;
@@ -38819,7 +39049,7 @@ function fitHookBundle(result, task, host, bodyMaxBytes) {
     token_budget: { ...result.token_budget, truncated: true }
   };
   const notice = "# Hook capacity: some selected context is omitted.\n";
-  const renderSelected = () => (host === "codex" && bodyMaxBytes <= CODEX_ADDITIONAL_CONTEXT_MAX_BYTES ? "" : notice) + render(selected);
+  const renderSelected = (value = selected) => (host === "codex" && bodyMaxBytes <= CODEX_ADDITIONAL_CONTEXT_MAX_BYTES ? "" : notice) + render(value);
   if (!fits(renderSelected())) {
     const refs = (b.session_working ?? []).map(
       (item) => `${item.id}@v${item.citation.version_number}`
@@ -38827,7 +39057,7 @@ function fitHookBundle(result, task, host, bodyMaxBytes) {
     const pointer = !refs.length ? "" : `Session checkpoint references: ${refs.join(", ")}
 `;
     return {
-      rendered: "# Memlin context incomplete: required policy and session context exceed the hook capacity. Do not infer an objective or proceed as though the required context was read. " + COMPACT_RECALL_GUIDANCE + "\n" + (Buffer.byteLength(pointer, "utf8") <= 1e3 ? pointer : ""),
+      rendered: "# Memlin context incomplete: required policy, safety or session context exceeds the hook capacity. Do not infer an objective or proceed as though the required context was read. " + COMPACT_RECALL_GUIDANCE + "\n" + (Buffer.byteLength(pointer, "utf8") <= 1e3 ? pointer : ""),
       complete: false,
       fitted: true
     };
@@ -38863,6 +39093,16 @@ function fitHookBundle(result, task, host, bodyMaxBytes) {
         () => {
           items.pop();
         }
+      );
+    }
+    if (lane === "memory") {
+      selected.bundle.memory = balanceHookMemory(
+        b.memory,
+        selected.bundle.memory,
+        bodyMaxBytes,
+        (memory) => Buffer.byteLength(
+          renderSelected({ ...selected, bundle: { ...selected.bundle, memory } })
+        )
       );
     }
   }
@@ -39008,7 +39248,7 @@ function readGitBranch(cwd) {
 }
 async function serveStaleBundle(opts) {
   const { cached: cached3, failure } = opts;
-  const task = opts.task;
+  const task = opts.renderTask;
   const reference = { ...cached3.result, context_policy: "reference_only" };
   const hookRender = opts.hookOutFile && opts.agent === "claude-code" ? compileClaudeHookBundle(reference, task) : null;
   const rendered = [
@@ -39024,7 +39264,7 @@ async function serveStaleBundle(opts) {
         task: opts.task,
         cwd: handoffCwd(opts.cwd),
         host: "antigravity",
-        session_id: process.env.MEMLIN_SESSION_ID ?? null,
+        session_id: process.env.MEMLIN_SESSION_ID || null,
         rendered,
         ...hookRender ? { hook_render: { complete: hookRender.complete, fitted: hookRender.fitted } } : {},
         audit_id: cached3.result.audit_id ?? null,
@@ -39063,6 +39303,9 @@ async function main() {
     exitCli(2);
   }
   const checkpointHook = !!hookOutFile;
+  const query = boundResolveTask(parsed.task).trimEnd();
+  const clipped = query !== parsed.task || checkpointHook && process.env.MEMLIN_RESOLVE_TASK_CLIPPED === "1";
+  const renderTask = clipped ? "Partial search query. Verify the full owner request." : parsed.task;
   const cwd = checkpointHook ? handoffCwd(runtimeCwd()) : runtimeCwd();
   const incomplete = async (guidance) => {
     const rendered = guidance?.rendered ?? INCOMPLETE_CHECKPOINT_MESSAGE;
@@ -39133,6 +39376,9 @@ async function main() {
     exitCli(0);
   }
   const effectiveAccountId2 = accountOverride ?? config2.account_id;
+  const level = ctx.privateSession ? "private" : ctx.readOnlySession ? "read_only" : null;
+  const matchesPrivacy = async () => (!checkpointHook || (process.env.MEMLIN_RESOLVE_CAPTURE_LEVEL || null) === level) && await captureLevel(sessionId, Date.now(), effectiveAccountId2) === level;
+  if (!await matchesPrivacy()) return incomplete();
   const resolveId = turnId ? deriveResolveId({ accountId: effectiveAccountId2, host, sessionId, turnId }) : null;
   let identity;
   let recovered = false;
@@ -39141,7 +39387,6 @@ async function main() {
   const serviceUrl = resolveServiceApiUrl(config2);
   const verifiedGuidance = async (scope, error40) => {
     const afterCutoff = error40 instanceof CheckpointProjectOnlyError && error40.reason === "checkpoint_unanchored" && hasCaptureFloor(scope.captureBoundary);
-    const level = ctx.privateSession ? "private" : ctx.readOnlySession ? "read_only" : null;
     if (!unambiguousProject || !scope.projectId || !scope.captureBoundary || level && !afterCutoff || !process.env.MEMLIN_RESOLVE_NONCE)
       return null;
     const inputs = new CheckpointInputJournal(scope);
@@ -39188,7 +39433,7 @@ async function main() {
     authSubject: config2.auth0_sub
   };
   const direct = checkpointHook ? null : await directResolveCheckpoint(directScope);
-  if (!checkpointHook && (!direct || direct.level !== (ctx.privateSession ? "private" : ctx.readOnlySession ? "read_only" : null)))
+  if (!checkpointHook && (!direct || direct.level !== level))
     return incomplete();
   if (checkpointHook && sessionId) {
     try {
@@ -39230,7 +39475,12 @@ async function main() {
     context_generation: contextGeneration,
     capture_boundary: direct?.boundary ?? captureBoundary
   };
+  const protectedRead = checkpointHook && level ? await directResolveCheckpoint(directScope) : null;
+  if (checkpointHook && level && protectedRead?.level !== level) return incomplete();
   const matchesCheckpoint = async (candidate) => {
+    if (!await matchesPrivacy()) return false;
+    if (protectedRead && ((await directResolveCheckpoint(directScope))?.key !== protectedRead.key || !directCheckpointMatches(protectedRead, candidate.bundle.session_working)))
+      return false;
     if (direct)
       return (await directResolveCheckpoint(directScope))?.key === direct.key && directCheckpointMatches(direct, candidate.bundle.session_working);
     if (hasCaptureGap(host, sessionId)) return false;
@@ -39243,13 +39493,13 @@ async function main() {
     return item?.id === receipt.documentId && item.citation.path === workingMemoryPath(identity.sessionId) && item.citation.version_number >= receipt.version && !!item.body?.trim();
   };
   const gitBranch = readGitBranch(cwd);
+  if (!await matchesPrivacy()) return incomplete();
   let result;
   try {
     result = await api.resolve(
       {
-        // Bounded for the server's limit; the handoff identity below keeps
-        // the full prompt, which is what the hook matches on.
-        task: boundResolveTask(parsed.task),
+        // Hooks send only a bounded prefix. Direct CLI tasks may be longer.
+        task: query,
         project_id: projectId,
         // Forward the caller's environment context so the server can infer the
         // active component. The resolver tolerates either being null (just falls
@@ -39279,12 +39529,13 @@ async function main() {
     }
     const failure = summarizeBackendFailure(e);
     if (failure) {
-      const cached3 = direct?.level ? null : await readCachedBundle(cacheScope);
+      const cached3 = level || !await matchesPrivacy() ? null : await readCachedBundle(cacheScope);
       if (cached3 && await matchesCheckpoint(cached3.result)) {
         await serveStaleBundle({
           cached: cached3,
           failure,
           task: parsed.task,
+          renderTask,
           agent: parsed.agent,
           hookOutFile,
           deadlineMs,
@@ -39300,15 +39551,41 @@ async function main() {
     exitCli(1);
   }
   if (!await matchesCheckpoint(result)) return incomplete();
-  const hookRender = hookOutFile && host === "claude-code" ? compileClaudeHookBundle(result, parsed.task) : hookOutFile && host === "codex" ? compileCodexHookBundle(result, parsed.task, Boolean(delivery?.key)) : null;
-  const outString = hookRender?.rendered ?? compileBundle(result, parsed.task, parsed.agent);
+  const title = protectedRead ? !clipped && isReferenceOnlyTurn(parsed.task) ? CONVERSATION_RECOVERY_TASK : "Protected read" : renderTask;
+  if (clipped || checkpointHook && level)
+    result = { ...result, context_policy: "reference_only" };
+  const hookRender = hookOutFile && host === "claude-code" ? compileClaudeHookBundle(result, title) : hookOutFile && host === "codex" ? compileCodexHookBundle(result, title, Boolean(delivery?.key)) : null;
+  const outString = hookRender?.rendered ?? compileBundle(result, title, parsed.agent);
   process.stdout.write(outString);
-  if (direct?.level) return;
+  if (level) {
+    if (hookOutFile && outString.trim())
+      await writePendingBundle({
+        context_generation: contextGeneration,
+        task: parsed.task,
+        cwd,
+        host,
+        session_id: sessionId,
+        rendered: outString,
+        reference_only: true,
+        checkpoint_key: host === "codex" ? delivery?.key : void 0,
+        hook_render: hookRender ? {
+          complete: hookRender.complete,
+          fitted: hookRender.fitted,
+          scoped_recovery: "scopedRecovery" in hookRender && !!hookRender.scopedRecovery
+        } : void 0,
+        audit_id: null,
+        completed_at: Date.now(),
+        latency_ms: Date.now() - startedAt,
+        deadline_ms: deadlineMs
+      });
+    return;
+  }
+  const receiptTask = clipped ? "" : parsed.task;
   if (outString.trim()) {
     try {
       await writeCachedBundle({
         result,
-        task: parsed.task,
+        task: receiptTask,
         ...cacheScope,
         resolved_at: Date.now()
       });
@@ -39326,15 +39603,15 @@ async function main() {
   );
   const latencyMs = Date.now() - startedAt;
   const missedDeadline = deadlineMs !== null && latencyMs > deadlineMs;
-  if (hookRender && result.audit_id) {
+  if ((hookRender || clipped) && result.audit_id) {
     await recordLastResolve({
       checkpoint_key: delivery?.key,
       context_generation: contextGeneration,
-      task: parsed.task,
+      task: receiptTask,
       audit_id: result.audit_id,
       resolved_at: Date.now(),
       cwd: handoffCwd(cwd),
-      had_content: hookRender.complete && bundleHasContinuityContent(result.bundle),
+      had_content: !!receiptTask && !!hookRender?.complete && bundleHasContinuityContent(result.bundle),
       host,
       session_id: sessionId,
       delivered: false,
@@ -39347,6 +39624,7 @@ async function main() {
         checkpoint_key: delivery?.key,
         context_generation: contextGeneration,
         task: parsed.task,
+        ...clipped ? { reference_only: true } : {},
         // The hook's cwd, not ours: it is the identity the hook claims on.
         cwd: handoffCwd(cwd),
         host,
@@ -39379,7 +39657,7 @@ async function main() {
         {
           event_type: "resolve.delivery",
           metadata: {
-            outcome: missedDeadline ? "pending" : hookRender ? "prepared_for_hook" : "inline_full",
+            outcome: missedDeadline ? "pending" : hookRender || clipped ? "prepared_for_hook" : "inline_full",
             ...hookRender ? { hook_render_complete: hookRender.complete, hook_render_fitted: hookRender.fitted } : {},
             audit_id: result.audit_id ?? null,
             resolve_id: resolveId,
@@ -39406,7 +39684,7 @@ async function main() {
     } catch {
     }
   }
-  if (result.audit_id && !hookRender) {
+  if (result.audit_id && !hookRender && !clipped) {
     const bundleHasContent = bundleHasContinuityContent(result.bundle);
     await recordLastResolve({
       checkpoint_key: delivery?.key,
