@@ -27906,7 +27906,7 @@ var init_workspace_binding = __esm({
 import { promises as fs9 } from "node:fs";
 import path12 from "node:path";
 import os12 from "node:os";
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
 
 // packages/plugin-core/dist/auth.js
 init_atomic_rename();
@@ -29503,7 +29503,7 @@ async function readPrivateState() {
     return { sessions: {} };
   }
 }
-async function updatePrivateState(now, mutate) {
+async function updatePrivateState(now, mutate, current2) {
   const root = path10.join(path10.dirname(stateFile()), "private-state");
   await fs7.mkdir(root, { recursive: true, mode: 448 });
   const signal = AbortSignal.timeout(1250);
@@ -29511,6 +29511,7 @@ async function updatePrivateState(now, mutate) {
   try {
     signal.throwIfAborted();
     const state = await readPrivateState();
+    if (current2 && !await current2()) return false;
     if (!mutate(state)) return false;
     await writePrivateState(state, now);
     return true;
@@ -29574,9 +29575,9 @@ function accountPrivateActive(state, accountId, now) {
   const entry = state.accounts?.[accountId];
   return Boolean(entry && (entry.until === null || entry.until > now));
 }
-async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null) {
+async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null, current2) {
   const apply = (state) => applyAccountPolicy(state, accountId, header, now, levelHeader);
-  if (apply(await readPrivateState())) await updatePrivateState(now, apply);
+  if (apply(await readPrivateState())) await updatePrivateState(now, apply, current2);
 }
 function applyAccountPolicy(state, accountId, header, now, levelHeader) {
   if (header === "denied") {
@@ -30510,7 +30511,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.91";
+  cachedAgentVersion = "0.1.92";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30661,6 +30662,13 @@ var MemlinApiClient = class {
     this.cfg = cfg;
   }
   cfg;
+  get sessionCacheKey() {
+    return this.cfg.session?.cacheKey;
+  }
+  async checkSession() {
+    if (this.cfg.session && !await this.cfg.session.current())
+      throw new MemlinApiError("Memlin sign-in changed. Choose your account again.", 409, "session_changed");
+  }
   /** The configured account (the light-gate cache key when a call names none). */
   get defaultAccountId() {
     return this.cfg.accountId;
@@ -30726,6 +30734,7 @@ var MemlinApiClient = class {
       opts.requestTimeoutMs ?? this.cfg.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     );
     for (let attempt = 1; ; attempt++) {
+      if (this.cfg.session) await this.checkSession();
       let res;
       let text2;
       try {
@@ -30760,6 +30769,7 @@ var MemlinApiClient = class {
         } catch {
         }
       }
+      if (this.cfg.session) await this.checkSession();
       const refusalCode = await this.noteAuthOutcome(res.status, parsed, refusalAccountId);
       const refusedCode = parsed?.code;
       const privateRefusal = refusedCode === "private_mode" || refusedCode === "read_only_mode";
@@ -30768,7 +30778,8 @@ var MemlinApiClient = class {
           refusalAccountId,
           res.headers.get(PRIVATE_UNTIL_HEADER) ?? parsed?.private_until ?? null,
           Date.now(),
-          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null)
+          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null),
+          this.cfg.session?.current
         ).catch(() => {
         });
       }
@@ -30881,6 +30892,7 @@ var MemlinApiClient = class {
     );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
+    if (this.cfg.session) await this.checkSession();
     let response;
     try {
       response = await fetch(url2, {
@@ -30891,6 +30903,14 @@ var MemlinApiClient = class {
       });
     } catch (error40) {
       throw unreachableError(url2, error40, timeoutMs);
+    }
+    if (this.cfg.session) {
+      try {
+        await this.checkSession();
+      } catch (error40) {
+        await response.body?.cancel().catch(() => void 0);
+        throw error40;
+      }
     }
     if (response.ok) {
       if (opts.checkpointScope === 2 && response.headers.get("Memlin-Checkpoint-Scope") !== "2") {
@@ -32200,21 +32220,42 @@ async function getIdentityBoundAccessToken(config2) {
   }
   return accessToken;
 }
-async function getApi(opts = {}) {
+function getApi(opts = {}) {
+  return apiContext(opts);
+}
+function serviceActorKey(config2) {
+  if (!config2?.user_id || !config2.auth0_sub) return null;
+  return createHash5("sha256").update(JSON.stringify([resolveServiceApiUrl(config2), config2.user_id, config2.auth0_sub])).digest("hex");
+}
+var accountGeneration = 0;
+function accountSession(config2) {
+  const generation = accountGeneration;
+  const actor = serviceActorKey(config2);
+  return {
+    cacheKey: JSON.stringify([generation, config2.account_id, actor]),
+    current: async () => {
+      const [latest, token] = await Promise.all([readConfig(), readPersistedToken()]);
+      return Boolean(
+        generation === accountGeneration && actor && latest?.account_id === config2.account_id && serviceActorKey(latest) === actor && token && configMatchesAccessToken(latest, token.access_token)
+      );
+    }
+  };
+}
+async function apiContext(opts, accountOnly = false) {
   opts.signal?.throwIfAborted();
   const config2 = await readConfig();
   if (!config2) {
     opts.onUnavailable?.("unconfigured");
     return null;
   }
+  const session = accountOnly ? accountSession(config2) : void 0;
   try {
     await getIdentityBoundAccessToken(config2);
   } catch {
     opts.onUnavailable?.("authentication_unavailable");
     return null;
   }
-  const cwd = opts.cwd ?? process.cwd();
-  const overlay = await findWorkspaceBinding(cwd);
+  const overlay = accountOnly ? null : await findWorkspaceBinding(opts.cwd ?? process.cwd());
   const { workspaceBound, workspaceRoot, workspaceAccountName } = applyWorkspaceOverlay(
     config2,
     overlay
@@ -32227,7 +32268,8 @@ async function getApi(opts = {}) {
     baseUrl: apiUrl,
     ...opts.signal ? { signal: opts.signal } : {},
     getAccessToken: () => getIdentityBoundAccessToken(config2),
-    accountId: config2.account_id,
+    accountId: accountOnly ? opts.captureAccountId ?? config2.account_id : config2.account_id,
+    ...session ? { session } : {},
     authRefusal: { binding: workspaceRoot, accountName: workspaceAccountName },
     privateSession,
     readOnlySession
@@ -32271,21 +32313,21 @@ import path19 from "node:path";
 // packages/plugin-core/dist/light/fs.js
 init_dist();
 import { promises as fsp, constants as constants4 } from "node:fs";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import path13 from "node:path";
 var O_NOFOLLOW = constants4.O_NOFOLLOW ?? 0;
 var LIGHT_READ_FLAGS = constants4.O_RDONLY | O_NOFOLLOW;
 
 // packages/plugin-core/dist/light/native-plan-sources.js
 import path15 from "node:path";
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 
 // packages/plugin-core/dist/plan-holds.js
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import path14 from "node:path";
 function holdKey(file2) {
   const abs = path14.resolve(file2);
-  return createHash6("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
+  return createHash7("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
 }
 
 // packages/plugin-core/dist/light/native-plan-sources.js
@@ -32524,7 +32566,8 @@ var inflight = /* @__PURE__ */ new Map();
 async function isLightAccount(api, accountId, opts = {}) {
   if (!api || typeof api.lightStatus !== "function") return false;
   const now = opts.now ?? Date.now;
-  const key2 = accountId || api.defaultAccountId || "";
+  const account = accountId || api.defaultAccountId || "";
+  const key2 = api.sessionCacheKey ? JSON.stringify([api.sessionCacheKey, account]) : account;
   const hit = cache.get(key2);
   if (hit && now() - hit.at < LIGHT_GATE_TTL_MS) return hit.light;
   const pending = inflight.get(key2);
@@ -32942,7 +32985,7 @@ function parsePlanFile(raw) {
 }
 
 // packages/plugin-core/dist/automatic-capture.js
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 import { promises as fs14 } from "node:fs";
 import os15 from "node:os";
 import path20 from "node:path";
@@ -32956,7 +32999,7 @@ function marker(scope) {
   if (!/^https?:$/.test(service.protocol) || service.username || service.password || service.search || service.hash)
     throw new Error("Unverified service");
   const canonical = (id2) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id2) ? id2.toLowerCase() : id2;
-  const id = createHash8("sha256").update(
+  const id = createHash9("sha256").update(
     JSON.stringify([
       service.href.replace(/\/+$/, ""),
       canonical(userId),
@@ -33068,12 +33111,12 @@ init_dist();
 import { promises as fs16 } from "node:fs";
 import os17 from "node:os";
 import path22 from "node:path";
-import { createHash as createHash9, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash10, randomUUID as randomUUID10 } from "node:crypto";
 init_companion_client();
 function remoteHookEventId(input, phase) {
   const invocation = phase === "tool" ? input.tool_use_id ?? input.tool_call_id : phase === "prompt" ? input.turn_id : void 0;
   if (!invocation) return randomUUID10();
-  const digest3 = createHash9("sha256").update(JSON.stringify([input.session_id, phase, invocation])).digest("hex");
+  const digest3 = createHash10("sha256").update(JSON.stringify([input.session_id, phase, invocation])).digest("hex");
   return `${digest3.slice(0, 8)}-${digest3.slice(8, 12)}-4${digest3.slice(13, 16)}-8${digest3.slice(17, 20)}-${digest3.slice(20, 32)}`;
 }
 async function remoteHookRootAllowed(cwd, settingsPath = path22.join(os17.homedir(), ".config/memlin/remote-control.json")) {
@@ -33184,13 +33227,13 @@ function startLightWorker(cwd, payload) {
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash12, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash13, randomUUID as randomUUID14 } from "node:crypto";
 import { promises as fs22, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
 import { constants as constants6, promises as fs17 } from "node:fs";
-import { createHash as createHash10, randomUUID as randomUUID11 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID11 } from "node:crypto";
 import os18 from "node:os";
 import path24 from "node:path";
 init_atomic_rename();
@@ -33202,7 +33245,7 @@ function stable(value) {
   return JSON.stringify(value) ?? "null";
 }
 function checkpointFingerprint(value) {
-  return createHash10("sha256").update(stable(value)).digest("hex");
+  return createHash11("sha256").update(stable(value)).digest("hex");
 }
 var CheckpointRecoveryConflict = class extends Error {
   constructor() {
@@ -33449,7 +33492,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async beginRead(file2, receipt) {
     const source = receipt.source;
     const { transcript, boundary, bytes, sha256 } = source;
-    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash10("sha256").update(path24.resolve(file2)).digest("hex"))
+    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash11("sha256").update(path24.resolve(file2)).digest("hex"))
       throw new CheckpointRecoveryConflict();
     const release = await this.lockOpenTurn(AbortSignal.timeout(150));
     const target = path24.join(this.directory, "read-guard");
@@ -33935,7 +33978,7 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
       throw new CheckpointRecoveryConflict();
   } else {
     if (conflict) {
-      if (held || !receipt || createHash10("sha256").update(path24.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
+      if (held || !receipt || createHash11("sha256").update(path24.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
       return scoped;
     }
     const sources = pending.map(({ source }) => source);
@@ -40728,7 +40771,7 @@ async function finishScribe(claim, outcome, publish2) {
 
 // packages/plugin-core/dist/scribe-notice.js
 init_dist();
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 init_workspace_binding();
 async function noticeScope(session, cwd, expected) {
   try {
@@ -40744,7 +40787,7 @@ async function noticeScope(session, cwd, expected) {
     const { account_id: account, project_id: project } = pin.binding;
     const service = resolveServiceApiUrl(config2);
     if (!account || !project || expected && (expected.accountId !== account || expected.projectId !== project || expected.userId !== config2.user_id || expected.serviceUrl !== service) || await captureLevel(session, Date.now(), account)) return null;
-    return createHash11("sha256").update(JSON.stringify([
+    return createHash12("sha256").update(JSON.stringify([
       service,
       config2.user_id,
       config2.auth0_sub,
@@ -42374,7 +42417,7 @@ async function writeSessionWorkingMemory(api, input) {
       expected_actor_id: actor,
       expected_version_id: document?.version_id ?? null,
       expected_status: document?.status ?? null,
-      expected_metadata_sha256: document ? createHash12("sha256").update(canonicalJsonStringify(document.metadata)).digest("hex") : null
+      expected_metadata_sha256: document ? createHash13("sha256").update(canonicalJsonStringify(document.metadata)).digest("hex") : null
     }
   });
   const outstanding = await input.journal?.pending() ?? [];
@@ -42513,7 +42556,7 @@ async function writeSessionWorkingMemory(api, input) {
     (text2) => redactSecretShapes(text2).redacted.trim()
   );
   const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
-  const hashMessage = (text2) => createHash12("sha256").update(text2).digest("hex");
+  const hashMessage = (text2) => createHash13("sha256").update(text2).digest("hex");
   const distinctOwner = input.verifiedInputIds && !input.restart && queued.length === 1 && turns.length === 1 && first?.source.ownerStart != null && receipt && !receipt.uncertain && receipt.documentId === previous?.id && receipt.version === previous.version_number && first.base?.documentId === receipt.documentId && first.base.version === receipt.version && first.source.boundary === input.inputs?.identity.captureBoundary && first.source.boundary === receipt.source.boundary && first.source.transcript === receipt.source.transcript && first.source.ownerStart >= receipt.source.bytes && first.source.event !== receipt.source.event ? { verifiedOwnerEvent: true } : void 0;
   let cancelled = !input.restart && previous?.content.split("\n")[4] === "- task_state: cancelled" && !sessionContext?.objective;
   let afterClear = 0;
@@ -43011,7 +43054,7 @@ async function legacyMoveEvidence(identity, scope, root, proofs, signal) {
   if (!limit || !Number.isSafeInteger(limit)) throw new CaptureScopeMismatch(false);
   const preceding = proofs.prior.filter((f) => f.bytes < limit).sort((a, b) => b.bytes - a.bytes)[0];
   const { checkpointId, ...base } = identity;
-  const captureBoundary = createHash12("sha256").update(JSON.stringify(preceding ?? null)).digest("hex");
+  const captureBoundary = createHash13("sha256").update(JSON.stringify(preceding ?? null)).digest("hex");
   for (const candidate2 of [{ ...base, captureBoundary, checkpointId }, { ...base, captureBoundary }]) {
     if ("checkpointId" in candidate2 && !candidate2.checkpointId) continue;
     const inputs = new CheckpointInputJournal(candidate2);
@@ -43232,7 +43275,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         if (!floor.bytes || !floor.sha256 || floor.chars === null) throw error40;
         const { resolve } = await import("node:path");
         await verifyCaptureSources(file22, sessionId, [{
-          transcript: createHash12("sha256").update(resolve(file22)).digest("hex"),
+          transcript: createHash13("sha256").update(resolve(file22)).digest("hex"),
           boundary: identity.captureBoundary,
           bytes: floor.bytes,
           sha256: floor.sha256
@@ -43765,13 +43808,13 @@ async function handleStop(payload, opts, {
 }
 
 // packages/plugin-core/dist/plugin-runtime.js
-import { createHash as createHash13, randomUUID as randomUUID15 } from "node:crypto";
+import { createHash as createHash14, randomUUID as randomUUID15 } from "node:crypto";
 init_companion_client();
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.1.91";
+  const version3 = "0.1.92";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -43791,7 +43834,7 @@ function reportPluginHookActivity(host, input, cwd) {
   const payload = input;
   const session = payload.session_id ?? payload.conversation_id ?? payload.conversationId;
   if (typeof session !== "string" || session.length === 0 || session.length > 256) return;
-  const instance = createHash13("sha256").update(JSON.stringify([host, cwd, session, version3])).digest("hex");
+  const instance = createHash14("sha256").update(JSON.stringify([host, cwd, session, version3])).digest("hex");
   void reportPluginRuntime({
     host,
     plugin_version: version3,
@@ -43802,7 +43845,7 @@ function reportPluginHookActivity(host, input, cwd) {
 }
 
 // apps/antigravity-plugin/src/hook-io.ts
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 import { constants as constants8, promises as fs23 } from "node:fs";
 
 // apps/antigravity-plugin/src/hooks/session.ts

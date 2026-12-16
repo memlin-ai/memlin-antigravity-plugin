@@ -26883,7 +26883,7 @@ var init_workspace_binding = __esm({
 import { promises as fs9 } from "node:fs";
 import path12 from "node:path";
 import os12 from "node:os";
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
 
 // packages/plugin-core/src/auth.ts
 init_atomic_rename();
@@ -27683,7 +27683,7 @@ async function readPrivateState() {
     return { sessions: {} };
   }
 }
-async function updatePrivateState(now, mutate) {
+async function updatePrivateState(now, mutate, current) {
   const root = path10.join(path10.dirname(stateFile()), "private-state");
   await fs7.mkdir(root, { recursive: true, mode: 448 });
   const signal = AbortSignal.timeout(1250);
@@ -27691,6 +27691,7 @@ async function updatePrivateState(now, mutate) {
   try {
     signal.throwIfAborted();
     const state = await readPrivateState();
+    if (current && !await current()) return false;
     if (!mutate(state)) return false;
     await writePrivateState(state, now);
     return true;
@@ -27751,9 +27752,9 @@ function accountPrivateActive(state, accountId, now) {
   const entry = state.accounts?.[accountId];
   return Boolean(entry && (entry.until === null || entry.until > now));
 }
-async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null) {
+async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null, current) {
   const apply = (state) => applyAccountPolicy(state, accountId, header, now, levelHeader);
-  if (apply(await readPrivateState())) await updatePrivateState(now, apply);
+  if (apply(await readPrivateState())) await updatePrivateState(now, apply, current);
 }
 function applyAccountPolicy(state, accountId, header, now, levelHeader) {
   if (header === "denied") {
@@ -27805,7 +27806,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.91";
+  cachedAgentVersion = "0.1.92";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -27956,6 +27957,13 @@ var MemlinApiClient = class {
     this.cfg = cfg;
   }
   cfg;
+  get sessionCacheKey() {
+    return this.cfg.session?.cacheKey;
+  }
+  async checkSession() {
+    if (this.cfg.session && !await this.cfg.session.current())
+      throw new MemlinApiError("Memlin sign-in changed. Choose your account again.", 409, "session_changed");
+  }
   /** The configured account (the light-gate cache key when a call names none). */
   get defaultAccountId() {
     return this.cfg.accountId;
@@ -28021,6 +28029,7 @@ var MemlinApiClient = class {
       opts.requestTimeoutMs ?? this.cfg.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     );
     for (let attempt = 1; ; attempt++) {
+      if (this.cfg.session) await this.checkSession();
       let res;
       let text2;
       try {
@@ -28055,6 +28064,7 @@ var MemlinApiClient = class {
         } catch {
         }
       }
+      if (this.cfg.session) await this.checkSession();
       const refusalCode = await this.noteAuthOutcome(res.status, parsed, refusalAccountId);
       const refusedCode = parsed?.code;
       const privateRefusal = refusedCode === "private_mode" || refusedCode === "read_only_mode";
@@ -28063,7 +28073,8 @@ var MemlinApiClient = class {
           refusalAccountId,
           res.headers.get(PRIVATE_UNTIL_HEADER) ?? parsed?.private_until ?? null,
           Date.now(),
-          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null)
+          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null),
+          this.cfg.session?.current
         ).catch(() => {
         });
       }
@@ -28176,6 +28187,7 @@ var MemlinApiClient = class {
     );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
+    if (this.cfg.session) await this.checkSession();
     let response;
     try {
       response = await fetch(url2, {
@@ -28186,6 +28198,14 @@ var MemlinApiClient = class {
       });
     } catch (error40) {
       throw unreachableError(url2, error40, timeoutMs);
+    }
+    if (this.cfg.session) {
+      try {
+        await this.checkSession();
+      } catch (error40) {
+        await response.body?.cancel().catch(() => void 0);
+        throw error40;
+      }
     }
     if (response.ok) {
       if (opts.checkpointScope === 2 && response.headers.get("Memlin-Checkpoint-Scope") !== "2") {
@@ -29408,21 +29428,42 @@ async function getIdentityBoundAccessToken(config2) {
   }
   return accessToken;
 }
-async function getApi(opts = {}) {
+function getApi(opts = {}) {
+  return apiContext(opts);
+}
+function serviceActorKey(config2) {
+  if (!config2?.user_id || !config2.auth0_sub) return null;
+  return createHash5("sha256").update(JSON.stringify([resolveServiceApiUrl(config2), config2.user_id, config2.auth0_sub])).digest("hex");
+}
+var accountGeneration = 0;
+function accountSession(config2) {
+  const generation = accountGeneration;
+  const actor = serviceActorKey(config2);
+  return {
+    cacheKey: JSON.stringify([generation, config2.account_id, actor]),
+    current: async () => {
+      const [latest, token] = await Promise.all([readConfig(), readPersistedToken()]);
+      return Boolean(
+        generation === accountGeneration && actor && latest?.account_id === config2.account_id && serviceActorKey(latest) === actor && token && configMatchesAccessToken(latest, token.access_token)
+      );
+    }
+  };
+}
+async function apiContext(opts, accountOnly = false) {
   opts.signal?.throwIfAborted();
   const config2 = await readConfig();
   if (!config2) {
     opts.onUnavailable?.("unconfigured");
     return null;
   }
+  const session = accountOnly ? accountSession(config2) : void 0;
   try {
     await getIdentityBoundAccessToken(config2);
   } catch {
     opts.onUnavailable?.("authentication_unavailable");
     return null;
   }
-  const cwd = opts.cwd ?? process.cwd();
-  const overlay = await findWorkspaceBinding(cwd);
+  const overlay = accountOnly ? null : await findWorkspaceBinding(opts.cwd ?? process.cwd());
   const { workspaceBound, workspaceRoot, workspaceAccountName } = applyWorkspaceOverlay(
     config2,
     overlay
@@ -29435,7 +29476,8 @@ async function getApi(opts = {}) {
     baseUrl: apiUrl,
     ...opts.signal ? { signal: opts.signal } : {},
     getAccessToken: () => getIdentityBoundAccessToken(config2),
-    accountId: config2.account_id,
+    accountId: accountOnly ? opts.captureAccountId ?? config2.account_id : config2.account_id,
+    ...session ? { session } : {},
     authRefusal: { binding: workspaceRoot, accountName: workspaceAccountName },
     privateSession,
     readOnlySession
@@ -29688,21 +29730,21 @@ import path19 from "node:path";
 // packages/plugin-core/src/light/fs.ts
 init_dist();
 import { promises as fsp, constants as constants4 } from "node:fs";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import path15 from "node:path";
 var O_NOFOLLOW = constants4.O_NOFOLLOW ?? 0;
 var LIGHT_READ_FLAGS = constants4.O_RDONLY | O_NOFOLLOW;
 
 // packages/plugin-core/src/light/native-plan-sources.ts
 import path17 from "node:path";
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 
 // packages/plugin-core/src/plan-holds.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import path16 from "node:path";
 function holdKey(file2) {
   const abs = path16.resolve(file2);
-  return createHash6("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
+  return createHash7("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
 }
 
 // packages/plugin-core/src/light/native-plan-sources.ts
@@ -29752,7 +29794,8 @@ var inflight = /* @__PURE__ */ new Map();
 async function isLightAccount(api, accountId, opts = {}) {
   if (!api || typeof api.lightStatus !== "function") return false;
   const now = opts.now ?? Date.now;
-  const key = accountId || api.defaultAccountId || "";
+  const account = accountId || api.defaultAccountId || "";
+  const key = api.sessionCacheKey ? JSON.stringify([api.sessionCacheKey, account]) : account;
   const hit = cache.get(key);
   if (hit && now() - hit.at < LIGHT_GATE_TTL_MS) return hit.light;
   const pending = inflight.get(key);

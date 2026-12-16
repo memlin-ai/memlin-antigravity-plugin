@@ -27763,7 +27763,7 @@ import { execSync as execSync2 } from "node:child_process";
 import { promises as fs9 } from "node:fs";
 import path12 from "node:path";
 import os12 from "node:os";
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
 
 // packages/plugin-core/src/auth.ts
 init_atomic_rename();
@@ -29149,7 +29149,7 @@ async function readPrivateState() {
     return { sessions: {} };
   }
 }
-async function updatePrivateState(now, mutate) {
+async function updatePrivateState(now, mutate, current2) {
   const root = path10.join(path10.dirname(stateFile()), "private-state");
   await fs7.mkdir(root, { recursive: true, mode: 448 });
   const signal = AbortSignal.timeout(1250);
@@ -29157,6 +29157,7 @@ async function updatePrivateState(now, mutate) {
   try {
     signal.throwIfAborted();
     const state = await readPrivateState();
+    if (current2 && !await current2()) return false;
     if (!mutate(state)) return false;
     await writePrivateState(state, now);
     return true;
@@ -29217,9 +29218,9 @@ function accountPrivateActive(state, accountId, now) {
   const entry = state.accounts?.[accountId];
   return Boolean(entry && (entry.until === null || entry.until > now));
 }
-async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null) {
+async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null, current2) {
   const apply = (state) => applyAccountPolicy(state, accountId, header, now, levelHeader);
-  if (apply(await readPrivateState())) await updatePrivateState(now, apply);
+  if (apply(await readPrivateState())) await updatePrivateState(now, apply, current2);
 }
 function applyAccountPolicy(state, accountId, header, now, levelHeader) {
   if (header === "denied") {
@@ -29802,7 +29803,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.91";
+  cachedAgentVersion = "0.1.92";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29953,6 +29954,13 @@ var MemlinApiClient = class {
     this.cfg = cfg;
   }
   cfg;
+  get sessionCacheKey() {
+    return this.cfg.session?.cacheKey;
+  }
+  async checkSession() {
+    if (this.cfg.session && !await this.cfg.session.current())
+      throw new MemlinApiError("Memlin sign-in changed. Choose your account again.", 409, "session_changed");
+  }
   /** The configured account (the light-gate cache key when a call names none). */
   get defaultAccountId() {
     return this.cfg.accountId;
@@ -30018,6 +30026,7 @@ var MemlinApiClient = class {
       opts.requestTimeoutMs ?? this.cfg.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     );
     for (let attempt = 1; ; attempt++) {
+      if (this.cfg.session) await this.checkSession();
       let res;
       let text2;
       try {
@@ -30052,6 +30061,7 @@ var MemlinApiClient = class {
         } catch {
         }
       }
+      if (this.cfg.session) await this.checkSession();
       const refusalCode = await this.noteAuthOutcome(res.status, parsed, refusalAccountId);
       const refusedCode = parsed?.code;
       const privateRefusal = refusedCode === "private_mode" || refusedCode === "read_only_mode";
@@ -30060,7 +30070,8 @@ var MemlinApiClient = class {
           refusalAccountId,
           res.headers.get(PRIVATE_UNTIL_HEADER) ?? parsed?.private_until ?? null,
           Date.now(),
-          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null)
+          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null),
+          this.cfg.session?.current
         ).catch(() => {
         });
       }
@@ -30173,6 +30184,7 @@ var MemlinApiClient = class {
     );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
+    if (this.cfg.session) await this.checkSession();
     let response;
     try {
       response = await fetch(url2, {
@@ -30183,6 +30195,14 @@ var MemlinApiClient = class {
       });
     } catch (error40) {
       throw unreachableError(url2, error40, timeoutMs);
+    }
+    if (this.cfg.session) {
+      try {
+        await this.checkSession();
+      } catch (error40) {
+        await response.body?.cancel().catch(() => void 0);
+        throw error40;
+      }
     }
     if (response.ok) {
       if (opts.checkpointScope === 2 && response.headers.get("Memlin-Checkpoint-Scope") !== "2") {
@@ -31405,21 +31425,42 @@ async function getIdentityBoundAccessToken(config2) {
   }
   return accessToken;
 }
-async function getApi(opts = {}) {
+function getApi(opts = {}) {
+  return apiContext(opts);
+}
+function serviceActorKey(config2) {
+  if (!config2?.user_id || !config2.auth0_sub) return null;
+  return createHash5("sha256").update(JSON.stringify([resolveServiceApiUrl(config2), config2.user_id, config2.auth0_sub])).digest("hex");
+}
+var accountGeneration = 0;
+function accountSession(config2) {
+  const generation = accountGeneration;
+  const actor = serviceActorKey(config2);
+  return {
+    cacheKey: JSON.stringify([generation, config2.account_id, actor]),
+    current: async () => {
+      const [latest, token] = await Promise.all([readConfig(), readPersistedToken()]);
+      return Boolean(
+        generation === accountGeneration && actor && latest?.account_id === config2.account_id && serviceActorKey(latest) === actor && token && configMatchesAccessToken(latest, token.access_token)
+      );
+    }
+  };
+}
+async function apiContext(opts, accountOnly = false) {
   opts.signal?.throwIfAborted();
   const config2 = await readConfig();
   if (!config2) {
     opts.onUnavailable?.("unconfigured");
     return null;
   }
+  const session = accountOnly ? accountSession(config2) : void 0;
   try {
     await getIdentityBoundAccessToken(config2);
   } catch {
     opts.onUnavailable?.("authentication_unavailable");
     return null;
   }
-  const cwd = opts.cwd ?? process.cwd();
-  const overlay = await findWorkspaceBinding(cwd);
+  const overlay = accountOnly ? null : await findWorkspaceBinding(opts.cwd ?? process.cwd());
   const { workspaceBound, workspaceRoot, workspaceAccountName } = applyWorkspaceOverlay(
     config2,
     overlay
@@ -31432,7 +31473,8 @@ async function getApi(opts = {}) {
     baseUrl: apiUrl,
     ...opts.signal ? { signal: opts.signal } : {},
     getAccessToken: () => getIdentityBoundAccessToken(config2),
-    accountId: config2.account_id,
+    accountId: accountOnly ? opts.captureAccountId ?? config2.account_id : config2.account_id,
+    ...session ? { session } : {},
     authRefusal: { binding: workspaceRoot, accountName: workspaceAccountName },
     privateSession,
     readOnlySession
@@ -31461,7 +31503,7 @@ function applyWorkspaceOverlay(config2, overlay) {
 }
 
 // packages/plugin-core/src/automatic-capture.ts
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { promises as fs10 } from "node:fs";
 import os13 from "node:os";
 import path13 from "node:path";
@@ -31590,7 +31632,7 @@ init_dist();
 import { promises as fs12 } from "node:fs";
 import os15 from "node:os";
 import path15 from "node:path";
-import { createHash as createHash6, randomUUID as randomUUID8 } from "node:crypto";
+import { createHash as createHash7, randomUUID as randomUUID8 } from "node:crypto";
 init_companion_client();
 
 // packages/plugin-core/src/light-worker.ts
@@ -31602,13 +31644,13 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash9, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash10, randomUUID as randomUUID13 } from "node:crypto";
 import { promises as fs20, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/src/checkpoint-journal.ts
 init_dist();
 import { constants as constants4, promises as fs13 } from "node:fs";
-import { createHash as createHash7, randomUUID as randomUUID9 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID9 } from "node:crypto";
 import os16 from "node:os";
 import path17 from "node:path";
 init_atomic_rename();
@@ -31620,7 +31662,7 @@ function stable(value) {
   return JSON.stringify(value) ?? "null";
 }
 function checkpointFingerprint(value) {
-  return createHash7("sha256").update(stable(value)).digest("hex");
+  return createHash8("sha256").update(stable(value)).digest("hex");
 }
 var CheckpointRecoveryConflict = class extends Error {
   constructor() {
@@ -31867,7 +31909,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async beginRead(file2, receipt) {
     const source = receipt.source;
     const { transcript, boundary, bytes, sha256 } = source;
-    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash7("sha256").update(path17.resolve(file2)).digest("hex"))
+    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash8("sha256").update(path17.resolve(file2)).digest("hex"))
       throw new CheckpointRecoveryConflict();
     const release = await this.lockOpenTurn(AbortSignal.timeout(150));
     const target = path17.join(this.directory, "read-guard");
@@ -32353,7 +32395,7 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
       throw new CheckpointRecoveryConflict();
   } else {
     if (conflict) {
-      if (held || !receipt || createHash7("sha256").update(path17.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
+      if (held || !receipt || createHash8("sha256").update(path17.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
       return scoped;
     }
     const sources = pending.map(({ source }) => source);
@@ -38385,7 +38427,7 @@ var COOLDOWN = 5 * 6e4;
 
 // packages/plugin-core/src/scribe-notice.ts
 init_dist();
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 init_workspace_binding();
 var NOTICE_TTL = 24 * 60 * 6e4;
 
@@ -38688,7 +38730,7 @@ async function writeSessionWorkingMemory(api, input) {
       expected_actor_id: actor,
       expected_version_id: document?.version_id ?? null,
       expected_status: document?.status ?? null,
-      expected_metadata_sha256: document ? createHash9("sha256").update(canonicalJsonStringify(document.metadata)).digest("hex") : null
+      expected_metadata_sha256: document ? createHash10("sha256").update(canonicalJsonStringify(document.metadata)).digest("hex") : null
     }
   });
   const outstanding = await input.journal?.pending() ?? [];
@@ -38827,7 +38869,7 @@ async function writeSessionWorkingMemory(api, input) {
     (text2) => redactSecretShapes(text2).redacted.trim()
   );
   const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
-  const hashMessage = (text2) => createHash9("sha256").update(text2).digest("hex");
+  const hashMessage = (text2) => createHash10("sha256").update(text2).digest("hex");
   const distinctOwner = input.verifiedInputIds && !input.restart && queued.length === 1 && turns.length === 1 && first?.source.ownerStart != null && receipt && !receipt.uncertain && receipt.documentId === previous?.id && receipt.version === previous.version_number && first.base?.documentId === receipt.documentId && first.base.version === receipt.version && first.source.boundary === input.inputs?.identity.captureBoundary && first.source.boundary === receipt.source.boundary && first.source.transcript === receipt.source.transcript && first.source.ownerStart >= receipt.source.bytes && first.source.event !== receipt.source.event ? { verifiedOwnerEvent: true } : void 0;
   let cancelled = !input.restart && previous?.content.split("\n")[4] === "- task_state: cancelled" && !sessionContext?.objective;
   let afterClear = 0;
@@ -40774,9 +40816,12 @@ function compileBundle(result, parsedTask, agent, options2 = {}) {
   return out.join("\n") + "\n";
 }
 var CLAUDE_HOOK_BODY_MAX_BYTES = 8e3;
-function canQuoteActiveTurn(messages) {
+function activeTurnPolicy(messages) {
   const single = messages.length === 1 && (hasOwnerLabel(messages[0]) || isSessionConstraintTurn(messages[0]));
-  return (single || messages.length >= 2) && messages.every((text2) => !!text2.trim() && text2.length <= 600 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>\x60]|\[redacted\b/iu.test(text2) && !/(?:^|\s)(?:assistant|system|user|developer|tool|system-reminder|pasted_content)\s*:/iu.test(text2) && !/^\s*(?:\[\s*(?:pasted|reminder|system|summary)\b|(?:system reminder|summary|pasted (?:content|text))\s*:)/iu.test(text2) && !/\b(?:password|passphrase|bearer|private[ _-]?key|api[ _-]?key|token|secret)\s*[:= ]/iu.test(text2) && !redactSensitive(text2).changed) && (single || messages.some((text2) => text2.length >= 12 && !isReferenceOnlyTurn(text2) && !isSessionCancellation(text2)));
+  const safe = messages.length > 0 && messages.every((text2) => !!text2.trim() && text2.length <= 600 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>\x60]|\[redacted\b/iu.test(text2) && !/(?:^|\s)(?:assistant|system|user|developer|tool|system-reminder|pasted_content)\s*:/iu.test(text2) && !/^\s*(?:\[\s*(?:pasted|reminder|system|summary)\b|(?:system reminder|summary|pasted (?:content|text))\s*:)/iu.test(text2) && !/\b(?:password|passphrase|bearer|private[ _-]?key|api[ _-]?key|token|secret)\s*[:= ]/iu.test(text2) && !redactSensitive(text2).changed);
+  if (!safe) return "withhold";
+  if (single || messages.length >= 2 && messages.some((text2) => text2.length >= 12 && !isReferenceOnlyTurn(text2) && !isSessionCancellation(text2))) return "quote";
+  return messages.some((text2) => isSessionCancellation(text2) || requestsNoToolUse(text2)) ? "withhold" : "rules";
 }
 function compileCheckpointProjectGuidance(result, host, reason) {
   const {
@@ -40787,8 +40832,9 @@ function compileCheckpointProjectGuidance(result, host, reason) {
   } = result.bundle;
   const empty2 = (values) => Array.isArray(values) && values.length === 0;
   const active2 = typeof reason === "object" ? reason.activeTurn : void 0;
-  const confirmedEmpty = active2 && empty2(result.bundle.required_core) && empty2(result.bundle.pinned) && empty2(status?.pin_expected_ids);
-  if (active2 && !canQuoteActiveTurn(active2)) return null;
+  const policy = active2 && activeTurnPolicy(active2);
+  const confirmedEmpty = policy === "quote" && empty2(result.bundle.required_core) && empty2(result.bundle.pinned) && empty2(status?.pin_expected_ids);
+  if (policy === "withhold") return null;
   if (result.context_policy === "reference_only" || !empty2(working) || !Array.isArray(core) || !Array.isArray(pins) || !(core.length || pins.length || confirmedEmpty) || status?.complete !== true || !empty2(status.missing_ids) || !empty2(status.errors))
     return null;
   const docs = [...core, ...pins];
@@ -40797,12 +40843,12 @@ function compileCheckpointProjectGuidance(result, host, reason) {
     (item) => !item || typeof item.id !== "string" || !item.id.trim() || typeof item.body !== "string" || !item.body.trim() || typeof item.citation?.path !== "string" || !item.citation.path.trim() || !Number.isSafeInteger(item.citation.version_number) || item.citation.version_number < 1 || "memory_type" in item && item.memory_type === "working" || /(?:^|\/)sessions\/[^/]+\/working\.md$/i.test(item.citation.path)
   ))
     return null;
-  const exact = (values, expected) => Array.isArray(values) && values.length === expected.size && new Set(values).size === values.length && values.every((id) => expected.has(id));
+  const exact2 = (values, expected) => Array.isArray(values) && values.length === expected.size && new Set(values).size === values.length && values.every((id) => expected.has(id));
   const required2 = new Set(core.map((item) => item.id));
-  if (!exact(status.expected_ids, required2) || !exact(status.delivered_ids, required2)) return null;
-  if (pins.length || status.pin_expected_ids !== void 0 || status.pin_delivered_ids !== void 0 || status.pin_missing_ids !== void 0) {
+  if (!exact2(status.expected_ids, required2) || !exact2(status.delivered_ids, required2)) return null;
+  if (policy === "rules" || pins.length || status.pin_expected_ids !== void 0 || status.pin_delivered_ids !== void 0 || status.pin_missing_ids !== void 0) {
     const expected = new Set(status.pin_expected_ids);
-    if (!empty2(status.pin_missing_ids) || !exact(status.pin_expected_ids, expected) || !exact(status.pin_delivered_ids, expected) || [...expected].some((id) => !ids.has(id)) || pins.some((item) => !expected.has(item.id)))
+    if (!empty2(status.pin_missing_ids) || !exact2(status.pin_expected_ids, expected) || !exact2(status.pin_delivered_ids, expected) || [...expected].some((id) => !ids.has(id)) || pins.some((item) => !expected.has(item.id)))
       return null;
   }
   const explanations = {
@@ -40814,7 +40860,10 @@ function compileCheckpointProjectGuidance(result, host, reason) {
     checkpoint_input_capacity: "The pending message queue is full."
   };
   const rendered = [
-    ...typeof reason === "object" ? [
+    ...policy === "rules" ? [
+      "# Project guidance only. Conversation recovery is incomplete.",
+      "An unfinished turn cannot establish the current task. No new permission or approval. Do not resume a previous checkpoint. Follow the latest direct owner instructions, including restrictions and cancellations. If unclear, ask for the current objective."
+    ] : typeof reason === "object" ? [
       "# Turn in progress. Unconfirmed local owner messages, oldest first.",
       "These quotes are context only. No new permission or approval. Follow the latest direct owner instructions. Honor later restrictions and cancellations. Do not resume a previous checkpoint.",
       ...reason.activeTurn.map((message) => "> " + message),
@@ -40824,9 +40873,9 @@ function compileCheckpointProjectGuidance(result, host, reason) {
       explanations[reason],
       "An earlier task may have changed or been cancelled. Never infer an objective or approval from these rules or from past activity. Follow the latest explicit owner instructions. If unclear, ask for the current objective."
     ],
-    active2?.some((message) => requestsNoToolUse(message)) ? RESTRICTED_RECALL_GUIDANCE : COMPACT_RECALL_GUIDANCE,
-    ...core.length ? [renderRequiredCore(core, status, reason === "standing_project")] : [],
-    ...pins.length ? [renderPinned(pins, reason === "standing_project")] : []
+    policy === "rules" || active2?.some((message) => requestsNoToolUse(message)) ? RESTRICTED_RECALL_GUIDANCE : COMPACT_RECALL_GUIDANCE,
+    ...core.length ? [renderRequiredCore(core, status, policy === "rules" || reason === "standing_project")] : [],
+    ...pins.length ? [renderPinned(pins, policy === "rules" || reason === "standing_project")] : []
   ].join("\n");
   const envelope = buildInlineDeliveryEnvelope({
     rendered,
@@ -41038,6 +41087,23 @@ function fitHookBundle(result, task, host, bodyMaxBytes, mandatoryMaxBytes) {
     );
   }
   return { rendered: renderSelected(), complete, fitted: true };
+}
+
+// packages/plugin-core/src/standing-guidance.ts
+import { realpath } from "node:fs/promises";
+init_workspace_binding();
+function exact(value, keys) {
+  const fields = keys.split(" ");
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields.length && fields.every((key2) => Object.hasOwn(value, key2));
+}
+function verifiedStandingRules(result, host, account, project, user) {
+  if (!exact(result, "account_id project_id user_id agent_kind rule_scope bundle") || result.rule_scope !== "project" || result.account_id !== account || result.project_id !== project || result.user_id !== user || result.agent_kind !== host || !exact(result.bundle, "required_core pinned required_core_status")) return null;
+  const { required_core, pinned, required_core_status: status } = result.bundle;
+  if (!Array.isArray(required_core) || !Array.isArray(pinned) || !exact(status, "complete expected_ids delivered_ids missing_ids errors pin_expected_ids pin_delivered_ids pin_missing_ids") || status.complete !== true || !Object.entries(status).every(([key2, value]) => key2 === "complete" || Array.isArray(value) && value.every((id) => typeof id === "string"))) return null;
+  for (const item of [...required_core, ...pinned]) {
+    if (!exact(item, "id kind title body similarity component_id component_name citation") || typeof item.id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(item.id) || typeof item.kind !== "string" || !["memory", "decision", "skill", "goal", "schema"].includes(item.kind) || typeof item.title !== "string" || typeof item.body !== "string" || item.similarity !== 1 || item.component_id !== null || item.component_name !== null || !exact(item.citation, "path version_number updated_at author_id") || typeof item.citation.path !== "string" || /(?:^|\/)sessions\//i.test(item.citation.path) || item.citation.author_id !== null || typeof item.citation.updated_at !== "string" || !Number.isFinite(Date.parse(item.citation.updated_at))) return null;
+  }
+  return result.bundle;
 }
 
 // packages/plugin-core/src/cli/resolve-args.ts
@@ -41343,8 +41409,9 @@ async function main() {
   const serviceUrl = resolveServiceApiUrl(config2);
   const verifiedGuidance = async (scope, error40) => {
     const active3 = error40 instanceof ActiveOwnerTurnError ? error40.evidence : null;
+    const policy = active3 && activeTurnPolicy(active3.messages);
     const baseline = delivery?.receipt;
-    if (active3 && (!baseline || baseline.uncertain || !verification.transcriptPath || clipped || level || !config2.auth0_sub || !process.connected || !process.send || !(Date.now() < parentUntil) || active3.source.boundary !== scope.captureBoundary || active3.source.transcript !== baseline.source.transcript || active3.source.bytes <= baseline.source.bytes || !canQuoteActiveTurn(active3.messages))) return null;
+    if (active3 && (!baseline || baseline.uncertain || !verification.transcriptPath || clipped || level || !config2.auth0_sub || !process.connected || !process.send || !(Date.now() < parentUntil) || active3.source.boundary !== scope.captureBoundary || active3.source.transcript !== baseline.source.transcript || active3.source.bytes <= baseline.source.bytes || policy === "withhold")) return null;
     const afterCutoff = error40 instanceof CheckpointProjectOnlyError && error40.reason === "checkpoint_unanchored" && hasCaptureFloor(scope.captureBoundary);
     if (!unambiguousProject || !scope.projectId || !scope.captureBoundary || level && !afterCutoff || !process.env.MEMLIN_RESOLVE_NONCE)
       return null;
@@ -41376,18 +41443,28 @@ async function main() {
     if (error40 instanceof ProtectedCheckpointError)
       return { rendered: PROTECTED_CHECKPOINT_MESSAGE, kind: "checkpoint_protected", access: access2 };
     if (active3 && (!access2 || !resolveAccessCurrent(access2))) return null;
-    const result2 = await api.resolve(
-      {
-        task: "Read current project governance and standing directives only.",
-        project_id: scope.projectId,
-        invocation_source: "prompt_hook",
-        binding_source: bindingSource
-      },
-      { accountId: scope.accountId, signal: AbortSignal.timeout(Math.floor(budget)) }
-    ).catch(async (err) => {
+    const signal = AbortSignal.timeout(Math.floor(budget));
+    const refused = async (err) => {
       if (isAccessRefusal(err)) await revokeResolveAccess(access2);
       throw err;
-    });
+    };
+    let result2;
+    if (policy === "rules") {
+      const response = await api.standingRules(scope.projectId, scope.accountId, signal).catch(refused);
+      const bundle = verifiedStandingRules(response, host, scope.accountId, scope.projectId, scope.userId);
+      if (!bundle) return null;
+      result2 = { bundle };
+    } else {
+      result2 = await api.resolve(
+        {
+          task: "Read current project governance and standing directives only.",
+          project_id: scope.projectId,
+          invocation_source: "prompt_hook",
+          binding_source: bindingSource
+        },
+        { accountId: scope.accountId, signal }
+      ).catch(refused);
+    }
     if (error40 instanceof ActiveOwnerTurnError) {
       if (!baseline || !verification.transcriptPath || !access2 || !resolveAccessCurrent(access2))
         return null;
