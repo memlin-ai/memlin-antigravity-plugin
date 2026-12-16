@@ -11,11 +11,12 @@ Companion.
 
 For each non-trivial task:
 
-1. Call `memlin_list_handoffs` with `target_agent_kind: "antigravity"`. If work
-   is assigned, read the packet, accept it with `memlin_update_handoff`, and use
-   it as the task brief. Mark it `complete` when finished. To give back a
-   handoff this session accepted and will not do, use action `release`: it goes
-   back to waiting, and only the session that accepted it can release it.
+1. Stay on the current task. The startup hook announces waiting work.
+   Only use `memlin_list_handoffs` when asked to find an assignment.
+   For requested unbound work use `memlin_update_handoff` to accept, verify
+   acceptance and read the whole packet before starting. Complete it from
+   the same installation and session or return ordinary work with `release`.
+   Leave session-bound work pending if its native identity is unavailable.
 2. Use the task’s `<memlin-resolved-context>` block or reuse this session’s
    applicable bundle on `<memlin-context-unchanged>`. Avoid repeating a pending
    resolve. Otherwise call `memlin_resolve_task` once with the task and `cwd`.

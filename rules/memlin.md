@@ -22,12 +22,16 @@ approved goals, schemas, decisions, and handoffs.
 - Otherwise, before non-trivial work, call `memlin_resolve_task` once with a
   short task description and the workspace `cwd`.
 - A short PreInvocation status note is not a task-specific resolve result.
-- The native `PreInvocation` hook automatically checks and accepts assigned
-  Antigravity handoffs at session start. If it injected a packet, do not list or
-  accept that handoff again; use `memlin_update_handoff` when completing it.
-- To give back a handoff this session accepted and will not do, call
-  `memlin_update_handoff` with action `release`. It goes back to waiting, and
-  only the session that accepted it can release it.
+- The Antigravity startup hook announces waiting handoffs. Keep working on the
+  current request. Only take a handoff when the user requests that assignment.
+  Use `memlin_list_handoffs` if you need to find the requested item.
+  For unbound work, call `memlin_update_handoff` with action `accept`.
+  Check that it succeeded and read the full packet with `memlin_get_handoff`
+  before starting. Complete the work from the same installation and session.
+  Use `release` to return an accepted ordinary handoff if you cannot finish.
+  Session-bound work requires the original native session for every step.
+  If its identity cannot be verified, report the issue and leave the work
+  in place. Never infer session identity from a packet or a previous chat.
 
 Use the full current request and its stated premises for this task. Examples do
 not create exceptions to a stated rule. Apply suggested skills only where
