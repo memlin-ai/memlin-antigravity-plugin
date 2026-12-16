@@ -28536,7 +28536,7 @@ function agentDevice() {
 }
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.90";
+  cachedAgentVersion = "0.1.91";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30631,8 +30631,10 @@ __export(session_decisions_exports, {
   renderDecisionBlock: () => renderDecisionBlock,
   storeScribeDecisions: () => storeScribeDecisions,
   takeSessionDecisions: () => takeSessionDecisions,
-  takeUrgentStopDecision: () => takeUrgentStopDecision
+  takeUrgentStopDecision: () => takeUrgentStopDecision,
+  writeDecisionFrame: () => writeDecisionFrame
 });
+import { randomUUID as randomUUID13 } from "node:crypto";
 function strings(v) {
   return Array.isArray(v) ? v.filter((s) => typeof s === "string" && s.trim().length > 0).slice(0, 5) : [];
 }
@@ -30717,11 +30719,22 @@ async function storeScribeDecisions(input) {
   }
 }
 function candidate(queue, urgent) {
-  if (!queue || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
+  if (!queue || queue.writing && Date.now() >= queue.writing.at && Date.now() - queue.writing.at < WRITE_LEASE_MS || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
     return;
   return queue.pending.find(
     (d) => uuid8(d.id) && uuid8(d.runId) && isDecisionKind(d.kind) && !queue.offered_ids.includes(d.id) && (!urgent || d.urgent === true && DECISION_KINDS[d.kind].urgent)
   );
+}
+async function writeDecisionFrame(offer2, write) {
+  const finish = await offer2?.[reserve]?.().catch(() => void 0);
+  let written = false;
+  try {
+    written = await write(finish && offer2 ? offer2 : null);
+    return written;
+  } finally {
+    await finish?.(written === true).catch(() => {
+    });
+  }
 }
 async function offer(opts, urgent) {
   try {
@@ -30750,7 +30763,8 @@ async function offer(opts, urgent) {
     };
     const access = readResolveAccess({ ...route, host, cwd, sessionId, captureBoundary: boundary });
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
-    const current = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key, generation) && resolveAccessCurrent(access) && !signal.aborted;
+    const inScope = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key, generation) && resolveAccessCurrent(access);
+    const current = async () => await inScope() && !signal.aborted;
     const api = new MemlinApiClient({
       baseUrl: route.serviceUrl,
       accountId: route.accountId,
@@ -30778,38 +30792,49 @@ async function offer(opts, urgent) {
     const block = inboxOnly ? "" : renderDecisionBlock(decision, { host, nowMs, maxBytes: opts.maxBytes });
     if (!inboxOnly && !block) return NONE;
     const systemMessage = inboxOnly ? "" : decisionNoticeLine(decision, 700, nowMs);
-    let offeredAt = -1;
-    await updateState(
-      async (state) => {
+    const sameRef = (next) => next?.id === ref.id && next.runId === ref.runId && next.kind === ref.kind && next.urgent === ref.urgent;
+    const checkedAt = Date.now();
+    const valid = async () => await inScope() && Date.now() >= checkedAt && Date.now() - checkedAt < 15e3 && Date.parse(d.deadlineAt) > Date.now();
+    if (inboxOnly) {
+      await updateState(async (state) => {
         const queue = state.scoped_session_decisions?.[scope];
         const next = candidate(queue, urgent);
-        if (!next || !queue || next.id !== ref.id || next.runId !== ref.runId || next.kind !== ref.kind || next.urgent !== ref.urgent || !await current() || !(Date.parse(d.deadlineAt) > Date.now()))
-          return;
-        const index = queue.pending.indexOf(next);
-        queue.pending.splice(index, 1);
-        if (inboxOnly) return;
-        queue.offered_ids.push(ref.id);
-        if (urgent) queue.urgent_offered++;
-        queue.at = nowMs;
-        offeredAt = index;
-      },
-      { requireLock: true }
-    );
-    if (offeredAt < 0) return NONE;
-    if (await current() && Date.parse(d.deadlineAt) > Date.now())
-      return { decisions: [decision], block, systemMessage };
-    await updateState(
-      (state) => {
-        const queue = state.scoped_session_decisions?.[scope];
-        if (!queue || queue.pending.some((item) => item.id === ref.id)) return;
-        const index = queue.offered_ids.indexOf(ref.id);
-        if (index === -1) return;
-        queue.offered_ids.splice(index, 1);
-        if (urgent) queue.urgent_offered--;
-        queue.pending.splice(offeredAt, 0, ref);
-      },
-      { requireLock: true }
-    );
+        if (queue && next && sameRef(next) && await current())
+          queue.pending.splice(queue.pending.indexOf(next), 1);
+      }, { requireLock: true });
+      return NONE;
+    }
+    return {
+      decisions: [decision],
+      block,
+      systemMessage,
+      async [reserve]() {
+        const token = randomUUID13();
+        const state = await updateState(async (state2) => {
+          const queue = state2.scoped_session_decisions?.[scope];
+          if (queue && sameRef(candidate(queue, urgent)) && await valid())
+            queue.writing = { token, at: Date.now() };
+        }, { requireLock: true });
+        const lease = state.scoped_session_decisions?.[scope]?.writing;
+        if (lease?.token !== token) return;
+        const finish = async (written) => {
+          await updateState((state2) => {
+            const queue = state2.scoped_session_decisions?.[scope];
+            if (queue?.writing?.token !== token) return;
+            delete queue.writing;
+            if (!written) return;
+            const next = candidate(queue, urgent);
+            if (!next || !sameRef(next)) return;
+            queue.pending.splice(queue.pending.indexOf(next), 1);
+            queue.offered_ids.push(ref.id);
+            if (urgent) queue.urgent_offered++;
+            queue.at = nowMs;
+          }, { requireLock: true });
+        };
+        if (await valid() && Date.now() - lease.at < WRITE_LEASE_MS) return finish;
+        await finish(false);
+      }
+    };
   } catch {
   }
   return NONE;
@@ -30831,9 +30856,11 @@ function composeDecisionContext(decisions, context, opts) {
 }
 async function takeUrgentStopDecision(opts) {
   if (opts.stopHookActive) return null;
-  const { block } = await offer(opts, true);
+  const pending = await offer(opts, true);
+  const { block } = pending;
   if (!block) return null;
   return {
+    [reserve]: pending[reserve],
     decision: "block",
     reason: [
       "Before this turn ends, Memlin needs the user to answer one memory decision that should not wait.",
@@ -30861,7 +30888,7 @@ async function openDecisionsLine(api) {
     return "";
   }
 }
-var MAX_SESSION_QUEUES, READ_TIMEOUT_MS, uuid8, NONE;
+var MAX_SESSION_QUEUES, READ_TIMEOUT_MS, WRITE_LEASE_MS, uuid8, reserve, NONE;
 var init_session_decisions = __esm({
   "packages/plugin-core/dist/session-decisions.js"() {
     "use strict";
@@ -30878,7 +30905,9 @@ var init_session_decisions = __esm({
     init_workspace_binding();
     MAX_SESSION_QUEUES = 16;
     READ_TIMEOUT_MS = 1500;
+    WRITE_LEASE_MS = 5e3;
     uuid8 = (value) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+    reserve = /* @__PURE__ */ Symbol("reserve-decision-output");
     NONE = { decisions: [], block: "", systemMessage: "" };
   }
 });
@@ -32011,7 +32040,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.1.90";
+  const version2 = "0.1.91";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {

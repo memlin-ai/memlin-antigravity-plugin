@@ -29802,7 +29802,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.90";
+  cachedAgentVersion = "0.1.91";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -31484,7 +31484,7 @@ function present(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 function bundleCacheKey(scope) {
-  if (!present(scope?.service_url) || !present(scope.user_id) || !present(scope.account_id) || !present(scope.project_id) || !present(scope.session_id) || !present(scope.host) || !present(scope.cwd) || !path14.isAbsolute(scope.cwd) || !(scope.git_remote === null || present(scope.git_remote)) || !present(scope.context_generation) || scope.capture_boundary !== void 0 && (typeof scope.capture_boundary !== "string" || !/^[a-f0-9]{64}$/.test(scope.capture_boundary)))
+  if (!present(scope?.service_url) || scope.source !== void 0 && scope.source !== "cli" || !present(scope.user_id) || !present(scope.account_id) || !present(scope.project_id) || !present(scope.session_id) || !present(scope.host) || !present(scope.cwd) || !path14.isAbsolute(scope.cwd) || !(scope.git_remote === null || present(scope.git_remote)) || !present(scope.context_generation) || scope.capture_boundary !== void 0 && (typeof scope.capture_boundary !== "string" || !/^[a-f0-9]{64}$/.test(scope.capture_boundary)))
     return null;
   try {
     const url2 = new URL(scope.service_url);
@@ -31503,7 +31503,9 @@ function bundleCacheKey(scope) {
     scope.cwd,
     scope.git_remote,
     scope.context_generation,
-    scope.capture_boundary ?? null
+    scope.capture_boundary ?? null,
+    // Keep existing hook keys stable. Check this discriminator on disk too.
+    ...scope.source === "cli" ? ["cli"] : []
   ];
   return crypto5.createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
@@ -31600,7 +31602,7 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash9, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash9, randomUUID as randomUUID13 } from "node:crypto";
 import { promises as fs20, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/src/checkpoint-journal.ts
@@ -38389,6 +38391,7 @@ var NOTICE_TTL = 24 * 60 * 6e4;
 
 // packages/plugin-core/src/session-decisions.ts
 init_dist();
+import { randomUUID as randomUUID12 } from "node:crypto";
 init_workspace_binding();
 
 // packages/plugin-core/src/session-feature.ts
@@ -39191,6 +39194,17 @@ async function ensureCaptureAllowed(identity) {
   if (await captureLevel(identity.sessionId, Date.now(), identity.accountId) || await currentCaptureBoundary(identity.sessionId, identity) !== identity.captureBoundary)
     throw new CheckpointRecoveryConflict();
 }
+async function hookBindingCurrent(ctx, cwd) {
+  try {
+    await recheckCaptureBinding(ctx, cwd, {
+      userId: ctx.config.user_id,
+      serviceUrl: resolveServiceApiUrl(ctx.config)
+    }, true);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function recheckCaptureBinding(ctx, cwd, identity, localOnly = false) {
   const config2 = await readConfig();
   if (!config2) throw new CheckpointRecoveryConflict();
@@ -39531,7 +39545,8 @@ async function writePendingBundle(bundle, options2) {
     process.env.MEMLIN_RESOLVE_NONCE
   );
   const isCanonical = path27.resolve(file2) === path27.resolve(canonicalFile);
-  if (options2?.foregroundOnly && (!isCanonical || !process.env.MEMLIN_RESOLVE_NONCE)) return;
+  const foregroundOnly = options2?.foregroundOnly || process.env.MEMLIN_RESOLVE_LIFECYCLE === "1";
+  if (foregroundOnly && (!isCanonical || !process.env.MEMLIN_RESOLVE_NONCE)) return;
   const publicWarning = !isCanonical && bundle.rendered === INCOMPLETE_CHECKPOINT_MESSAGE && bundle.hook_render?.complete === false && !bundle.audit_id && !bundle.checkpoint_key && !bundle.stale;
   if (publicWarning) bundle = { ...bundle, task: "", session_id: null };
   else if (bundle.session_id) {
@@ -39564,7 +39579,7 @@ async function writePendingBundle(bundle, options2) {
   await fs21.writeFile(tmp, JSON.stringify(stored), { encoding: "utf8", mode: 384 });
   await atomicRename(tmp, file2);
   await fs21.chmod(file2, 384);
-  if (inlineOnly || options2?.foregroundOnly) return;
+  if (inlineOnly || foregroundOnly) return;
   if (isCanonical) {
     const indexFile = pendingBundleTurnIndexPath(
       bundle.cwd,
@@ -41181,7 +41196,7 @@ async function serveStaleBundle(opts) {
 async function main() {
   const startedAt = Date.now();
   const host = "antigravity";
-  const turnId = process.env.MEMLIN_TURN_ID ?? null;
+  const turnId = process.env.MEMLIN_TURN_ID || null;
   const hookOutFile = process.env.MEMLIN_RESOLVE_OUT ?? null;
   const native = host === "codex" ? process.env.CODEX_THREAD_ID : host === "claude-code" ? process.env.CLAUDE_CODE_SESSION_ID : void 0;
   const sessionId = (hookOutFile ? "" : native?.trim()) || process.env.MEMLIN_SESSION_ID?.trim() || null;
@@ -41357,9 +41372,9 @@ async function main() {
     const initial = await snapshot();
     const budget = (deadlineMs ?? 6e3) - (Date.now() - deliveryStarted) - 150;
     if (!initial || budget <= 0) return null;
-    if (error40 instanceof ProtectedCheckpointError)
-      return { rendered: PROTECTED_CHECKPOINT_MESSAGE, kind: "checkpoint_protected" };
     const access2 = readResolveAccess({ ...scope, host, cwd });
+    if (error40 instanceof ProtectedCheckpointError)
+      return { rendered: PROTECTED_CHECKPOINT_MESSAGE, kind: "checkpoint_protected", access: access2 };
     if (active3 && (!access2 || !resolveAccessCurrent(access2))) return null;
     const result2 = await api.resolve(
       {
@@ -41456,6 +41471,7 @@ async function main() {
   const selectedId = identity ? identity.checkpointId ?? identity.sessionId : direct?.checkpointId;
   const scoped = !!selectedId?.startsWith("ck2.");
   const cacheScope = {
+    ...!checkpointHook && { source: "cli" },
     service_url: serviceUrl,
     user_id: config2.user_id,
     account_id: effectiveAccountId2,
@@ -41471,7 +41487,7 @@ async function main() {
   const protectedRead = checkpointHook && level ? await directResolveCheckpoint(directScope) : null;
   if (checkpointHook && level && protectedRead?.level !== level) return incomplete();
   const matchesCheckpoint = async (candidate) => {
-    if (!await matchesPrivacy() || !await sameWorkspace()) return false;
+    if (!await matchesPrivacy() || !await sameWorkspace() || checkpointHook && !await hookBindingCurrent(ctx, cwd)) return false;
     if (protectedRead && ((await directResolveCheckpoint(directScope))?.key !== protectedRead.key || !directCheckpointMatches(protectedRead, candidate.bundle.session_working)))
       return false;
     if (direct)
@@ -41498,7 +41514,7 @@ async function main() {
     if (working.length !== 1 || !selectedId || working[0]?.citation?.path !== workingMemoryPath(selectedId))
       return false;
     const item = working[0];
-    if (!receipt) return scoped && !!item?.body?.trim();
+    if (!receipt) return !verification.lifecycle && !verification.transcriptPath && scoped && !!item?.body?.trim();
     return item?.id === receipt.documentId && item.citation.version_number >= receipt.version && !!item.body?.trim();
   };
   const gitBranch = readGitBranch(cwd);
@@ -41580,6 +41596,10 @@ async function main() {
     exitCli(1);
   }
   if (!await matchesCheckpoint(result) || !resolveAccessCurrent(access)) return incomplete();
+  if (checkpointHook && verification.lifecycle && !delivery?.receipt) {
+    const rendered = unambiguousProject && !level && !clipped ? compileCheckpointProjectGuidance(result, host, "checkpoint_unanchored") : null;
+    return incomplete(rendered ? { rendered, kind: "project_only", access } : null);
+  }
   const title = protectedRead ? !clipped && needsSessionRecall(parsed.task) ? CONVERSATION_RECOVERY_TASK : "Protected read" : renderTask;
   if (clipped || checkpointHook && level)
     result = { ...result, context_policy: "reference_only" };
@@ -41628,8 +41648,8 @@ async function main() {
     } catch {
     }
   }
-  if (!resolveAccessCurrent(access)) return;
-  if ((checkpointHook || clipped) && result.audit_id) {
+  if (!checkpointHook || !resolveAccessCurrent(access)) return;
+  if (result.audit_id) {
     await recordLastResolve({
       access,
       checkpoint_key: delivery?.key,
@@ -41669,7 +41689,7 @@ async function main() {
             complete: hookRender.complete,
             fitted: hookRender.fitted,
             ..."scopedRecovery" in hookRender && hookRender.scopedRecovery ? { scoped_recovery: true } : {},
-            ...host === "codex" && result.bundle.session_working?.length ? { checkpoint: true } : {}
+            ...(host === "codex" || verification.lifecycle) && result.bundle.session_working?.length ? { checkpoint: true } : {}
           }
         } : {},
         audit_id: result.audit_id ?? null,
@@ -41714,31 +41734,6 @@ async function main() {
       );
     } catch {
     }
-  }
-  if (result.audit_id && !checkpointHook && !clipped) {
-    const bundleHasContent = bundleHasContinuityContent(result.bundle);
-    await recordLastResolve({
-      access,
-      checkpoint_key: delivery?.key,
-      context_generation: contextGeneration,
-      task: parsed.task,
-      audit_id: result.audit_id,
-      resolved_at: Date.now(),
-      cwd: handoffCwd(cwd),
-      had_content: bundleHasContent,
-      // Every adapter spawns this CLI with MEMLIN_HOST set; the Claude Code
-      // plugin is the unset default. The continuity check matches on this so
-      // hosts never consume each other's cache entries.
-      host,
-      // Only direct CLI output can self-acknowledge. Hook delivery is
-      // acknowledged by the adapter after emitting the matching result.
-      session_id: sessionId,
-      delivered: true,
-      // Human time-to-answer anchor: the Stop handler subtracts this from
-      // answer-delivery time to emit turn.timing, keyed on the same audit_id
-      // so server assembly latency and human wall-clock join per turn.
-      turn_started_at: deliveryStarted
-    });
   }
 }
 runCliMain(main, (err) => {
