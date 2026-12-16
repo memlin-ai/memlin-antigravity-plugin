@@ -8874,7 +8874,33 @@ function isValidAbaRouting(match) {
   const sum = 3 * (d(0) + d(3) + d(6)) + 7 * (d(1) + d(4) + d(7)) + (d(2) + d(5) + d(8));
   return sum % 10 === 0;
 }
-var REDACTION_PATTERNS, SECRET_REDACTION_PATTERNS;
+function applyRedaction(input, builtIns, extraPatterns) {
+  if (!input) {
+    return { redacted: input, hits: [], changed: false };
+  }
+  const counts = /* @__PURE__ */ new Map();
+  const apply = (text2, p) => {
+    p.regex.lastIndex = 0;
+    return text2.replaceAll(p.regex, (match) => {
+      if (p.validate && !p.validate(match)) return match;
+      counts.set(p, (counts.get(p) ?? 0) + 1);
+      return `[REDACTED-${p.name}]`;
+    });
+  };
+  let out = input;
+  for (let pass = 0; pass < SECRET_REDACTION_MAX_PASSES; pass++) {
+    const before = out;
+    for (const p of builtIns) out = apply(out, p);
+    if (out === before) break;
+  }
+  for (const p of extraPatterns) out = apply(out, p);
+  const hits = [...builtIns, ...extraPatterns].filter((p) => counts.has(p)).map((p) => ({ name: p.name, count: counts.get(p) }));
+  return { redacted: out, hits, changed: hits.length > 0 };
+}
+function redactSecretShapes(input, extraPatterns = []) {
+  return applyRedaction(input, SECRET_REDACTION_PATTERNS, extraPatterns);
+}
+var REDACTION_PATTERNS, SECRET_REDACTION_PATTERNS, SECRET_REDACTION_MAX_PASSES;
 var init_redact = __esm({
   "packages/shared/dist/redact.js"() {
     "use strict";
@@ -9025,6 +9051,7 @@ var init_redact = __esm({
     SECRET_REDACTION_PATTERNS = REDACTION_PATTERNS.filter(
       (p) => !p.validate
     );
+    SECRET_REDACTION_MAX_PASSES = 64;
   }
 });
 
@@ -9052,9 +9079,69 @@ var init_resolve_query_text = __esm({
 });
 
 // packages/shared/dist/sensitive-topics.js
+function detectSensitiveTopics(input, extra = []) {
+  if (!input) return { matched: false, topics: [] };
+  const topics = [];
+  for (const p of [...SENSITIVE_TOPIC_PATTERNS, ...extra]) {
+    p.regex.lastIndex = 0;
+    if (p.regex.test(input) && !topics.includes(p.topic)) topics.push(p.topic);
+  }
+  return { matched: topics.length > 0, topics };
+}
+var SENSITIVE_TOPIC_PATTERNS;
 var init_sensitive_topics = __esm({
   "packages/shared/dist/sensitive-topics.js"() {
     "use strict";
+    SENSITIVE_TOPIC_PATTERNS = [
+      // ---------- Compensation / equity / HR ----------
+      {
+        topic: "compensation",
+        description: "Compensation package / plan / offer / intent",
+        regex: /\bcompensation (?:package|plan|structure|offer|model|intent|negotiation|bands?|ranges?)\b/i
+      },
+      {
+        topic: "equity-grant",
+        description: "Equity grant, vesting, cap table",
+        // No trailing \b — the "83(b)" branch ends in ')', a non-word char, so a
+        // trailing word-boundary can never match after it. The leading \b + the
+        // specific tokens are discriminating enough on their own.
+        regex: /\b(?:equity grant|stock options?|RSUs?|vesting schedule|\d+[- ]year cliff|cap table|409a|83\(b\))/i
+      },
+      {
+        topic: "salary",
+        description: "Base salary / salary bands / OTE / sign-on bonus",
+        regex: /\b(?:base salary|annual salary|salary (?:bands?|ranges?)|pay (?:bands?|scales?)|sign[- ]on bonus|\bOTE\b|on[- ]target earnings)\b/i
+      },
+      {
+        topic: "term-sheet",
+        description: "Term sheet / offer letter / employment agreement",
+        regex: /\b(?:term sheet|offer letter|employment agreement)\b/i
+      },
+      {
+        topic: "commission",
+        description: "Margin-share / commission / base+commission comp",
+        // "base+commission" (and "base plus commission") is comp-specific and rarely
+        // appears in product/eng memory — it's what the leaked comp skill's BODY said.
+        regex: /\b(?:margin[- ]share|commission (?:plan|structure|rate)|residual commission|base ?\+ ?commission|base plus commission)\b/i
+      },
+      // ---------- PII ----------
+      {
+        topic: "pii-ssn",
+        description: "US Social Security number (shape or label)",
+        regex: /\b\d{3}-\d{2}-\d{4}\b|\bsocial security number\b/i
+      },
+      {
+        topic: "pii-dob",
+        description: "Date of birth",
+        regex: /\b(?:date of birth|d\.o\.b\.)\b/i
+      },
+      // ---------- Banking ----------
+      {
+        topic: "banking",
+        description: "Bank routing / wire / IBAN / SWIFT",
+        regex: /\b(?:routing number|bank account number|wire transfer details|\bIBAN\b|SWIFT code)\b/i
+      }
+    ];
   }
 });
 
@@ -9209,6 +9296,9 @@ var init_current_work = __esm({
 });
 
 // packages/shared/dist/owner-turns.js
+function isSessionCancellation(task) {
+  return /^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(task.trim());
+}
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
 }
@@ -9238,7 +9328,82 @@ function renderOwnerCorrections(quotes) {
 function sessionCorrectionsFit(quotes) {
   return quotes.length <= MAX_CORRECTION_SOURCES && renderOwnerCorrections(quotes).length <= OWNER_CORRECTIONS_MAX_CHARS;
 }
-var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
+function isRestrictionBody(message) {
+  if (message.length > 240 || /[\r\n\u2028\u2029]/.test(message)) return false;
+  return message.split(/(?<=[.!]) +/).every((part) => RESTRICTION.test(part));
+}
+function isWholeConstraint(message) {
+  if (isRestrictionBody(message)) return true;
+  if (message.length > 240) return false;
+  const label = OWNER_LABEL.exec(message);
+  return !!label && label[1].toLowerCase().startsWith("correction") && isRestrictionBody(message.slice(label[0].length)) && !redactSecretShapes(message).changed;
+}
+function restrictionThenReference(body) {
+  const clauses = body.split(/(?<=[.!]) +/);
+  const last = clauses.pop();
+  return clauses.length > 0 && isReferenceOnlyTurn(last) && clauses.every((c) => RESTRICTION.test(c));
+}
+function isSessionConstraintTurn(message) {
+  return isWholeConstraint(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
+}
+function isDependentOwnerTurn(message) {
+  const text2 = message.trim();
+  const body = text2.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || isReferenceOnlyTurn(body);
+}
+function conversationEvidence(message) {
+  const lines = message.split(/\r\n|[\r\n\u2028\u2029]/);
+  const dialogue = lines.length > 1 && (lines.filter((line) => PLAN.test(line)).length > 1 || /[?？]|\b(?:chat|transcript|conversation|example|dialogue)\b/i.test(message) || lines.some((line) => SPEAKER.test(line.trim()) || REPORTED.test(line)));
+  const blocked = new Uint8Array(message.length);
+  let offset = 0;
+  let fence = "";
+  let depth = 0;
+  let speaker = false;
+  let user = false;
+  let assistant = false;
+  let onlyRoles = /^<pasted_content>[\s\S]*<\/pasted_content>$/i.test(message.trim());
+  for (const line of lines) {
+    const text2 = line.replace(/<\/?pasted_content>/gi, "").trim();
+    const body = text2.replace(/^(?:new objective|objective|correction(?: for [^:]{1,64})?):\s*/i, "");
+    const role = SPEAKER.exec(body)?.[1]?.toLowerCase();
+    if (role === "user" || role === "human") user = true;
+    else if (role === "assistant") assistant = true;
+    else if (text2) onlyRoles = false;
+    if (text2 !== body) onlyRoles = false;
+    const marker = /^(?:```|~~~)/.exec(text2)?.[0];
+    let reference = !!fence || !!marker || depth > 0;
+    if (marker && (!fence || fence === marker)) fence = fence ? "" : marker;
+    if (!fence && !marker) {
+      for (const tag of line.matchAll(REFERENCE_TAG)) {
+        depth = Math.max(0, depth + (tag[0][1] === "/" ? -1 : 1));
+        reference = true;
+      }
+    }
+    if (role) speaker = true;
+    else if (!text2) speaker = false;
+    if (reference || speaker || /^>/.test(body) || REPORTED.test(body) || PLAN.test(text2) && (dialogue || /^[•●⏺]/.test(text2) || /["“‘`]I\b/.test(text2)))
+      blocked.fill(1, offset, offset + line.length);
+    if (/<\/pasted_content>/i.test(line)) speaker = false;
+    offset += line.length;
+    offset += message.startsWith("\r\n", offset) ? 2 : 1;
+  }
+  return {
+    present: blocked.includes(1),
+    onlyRoles: onlyRoles && assistant && user,
+    contains(quote) {
+      let end = 0;
+      for (let i = message.indexOf(quote); i !== -1; i = message.indexOf(quote, i + 1)) {
+        for (let j = Math.max(i, end); j < i + quote.length; j++) if (blocked[j]) return true;
+        end = i + quote.length;
+      }
+      return false;
+    }
+  };
+}
+function containsConversationEvidence(message) {
+  return conversationEvidence(message).present;
+}
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema, OWNER_LABEL, WITHDRAW_CORRECTION, RESTRICTION, SPEAKER, PLAN, REPORTED, REFERENCE_TAG;
 var init_session_context = __esm({
   "packages/shared/dist/session-context.js"() {
     "use strict";
@@ -9293,6 +9458,13 @@ var init_session_context = __esm({
       processed_pending: external_exports.number().int().min(0).max(3).optional(),
       corrections: external_exports.array(external_exports.union([Correction, external_exports.object({ quote: Correction, source: QuoteSource }).strict()])).max(4)
     }).strict();
+    OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
+    WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
+    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+    SPEAKER = /^[*_]{0,2}(assistant|agent|claude|codex|chatgpt|system|developer|tool|user|human|owner|you)[*_]{0,2}\s*[:：]/i;
+    PLAN = /\bI(?:['’]ll| will|(?:['’]m| am) (?:now )?(?:going to|moving|checking|reviewing|looking|implementing|updating|adding|running|testing|changing|fixing|switching|using|building|tracing))\b/i;
+    REPORTED = /\b(?:assistant|agent|claude|codex|chatgpt|you)\s+(?:said|wrote|replied|responded|answered)\b/i;
+    REFERENCE_TAG = /<\/?(?:example|transcript|conversation|assistant|user|system|developer|tool|blockquote)\b[^<>]*>/gi;
   }
 });
 
@@ -9346,9 +9518,40 @@ var init_decision_authority = __esm({
 });
 
 // packages/shared/dist/feedback-signals.js
+function captureText(text2) {
+  return text2.normalize("NFKC").toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff]/gu, "").replace(/[’‘]/g, "'").replace(/\s+/gu, " ").trim();
+}
+function automaticCaptureSynthetic(text2) {
+  const value = captureText(text2);
+  return /\b(?:controlled memory probe|scribe-diagnostics|diagnostics? probe|probe fact)\b/.test(value) || /\b(?:synthetic|fictional|simulated) (?:qa |test |memory )?(?:conversation|session|scenario|case|example)\b(?! (?:policy|guidelines?|format|support|handling|detection)\b)/.test(value) || /(?:^|\b(?:in|for|use|is) (?:this |a |the )?)mock (?:conversation|session|scenario|case|example)\b/.test(value) || /\b(?:test[ -]only (?:conversation|session|scenario|example)(?! (?:policy|guidelines?|format|support|handling|detection)\b)|qa simulation only)\b/.test(value) || /\b(?:this is|for this|in this|use this) (?:a |an )?synthetic (?:test )?fixture\b/.test(value) || /(?:^|\b(?:correction for|case|scenario|for|conversation) )fixture-[a-f0-9]{7,32}\b/.test(value);
+}
+function automaticCaptureBlocked(text2) {
+  if (automaticCaptureSynthetic(text2)) return true;
+  const value = captureText(text2);
+  if (/\b(?:for |keep (?:this|that|it) (?:in )?|limit (?:this|that|it) to )(?:this |the )?(?:chat|conversation|session|thread) only\b/.test(value) || /\bkeep (?:this|that|it) (?:between us|out of (?:[\w-]+ ){0,3}memory)\b/.test(value) || /(?:^|[.!?,] )(?:please )?off the record(?=$|[,.!:?])/.test(value) || /\b(?:keep (?:this|that|it)|this (?:chat|conversation|message|session|discussion) is|let's keep (?:this|it)) off the record\b/.test(value) || /(?:^|[.!?,:;] |\b(?:please|with|and) )(?:skip|disable|no|without) (?:automatic |auto[ -]|persistent |long[ -]term |project |shared )?(?:memory (?:writes?|updates?|capture|storage)|automatic capture|auto[ -]capture)\b/.test(value) || /(?:^|[.!?] )(?:please )?(?:skip|disable|no) (?:persistent |long[ -]term |project |shared )?(?:memory|memories|capture)(?=$|[.!?,]| please\b| (?:for|from|in) (?:this|the current) (?:chat|thread|session|turn|task)\b)/.test(value)) return true;
+  const deny = /\b(?:do not|don't|dont|never|avoid|must not|should not|shouldn't|stop|refrain from) (?:want (?:you )?to )?(?:(?:ever|automatically|permanently|please) ){0,2}(?:remember|memori[sz]e|learn from|store|save|persist|record|retain|capture|write|commit|add|turn|create|keep|put|log|saving|storing|recording|capturing|writing|remembering)\b/g;
+  for (const match of value.matchAll(deny)) {
+    const target = value.slice(match.index + match[0].length, match.index + match[0].length + 180).trimStart();
+    if (/^(?:(?:or|and) (?:save|store|record|remember|retain|persist|capture) )?(?:this|that|these|those|it|anything|anything else|any of (?:this|that|these|the following)|the following|what follows)(?=$|[.,:;!?"')\]]| (?:to|in|as|from|for|into|about|outside|beyond|down|or|and|chat|session|conversation|task|request|message|turn|review|numbers?|details?|information|context|discussion|example|scenario|preferences?|notes?|facts?)\b)/.test(target) || /^(?:(?:to|in|into|as|any|a|an|the|our|your|my|new|persistent|long[ -]term|project|global|shared|team) ){0,6}(?:memlin|memor(?:y|ies)|notes?|preferences?|goals?|facts?)\b/.test(target) || /^(?:our|the|my) (?:session|conversation|chat|thread|discussion|request|message|review)\b/.test(target) || /^(?:anything |details |information |data )?(?:from|about) (?:this|our) (?:session|conversation|chat|thread|review)\b/.test(target)) return true;
+  }
+  return false;
+}
+function isUnlinkedOwnerCorrection(owner, reply) {
+  if (owner.length + reply.length >= 60 || owner.length < 12 || owner !== owner.trim() || !reply.trim() || automaticCaptureBlocked(owner) || automaticCaptureSynthetic(reply) || containsConversationEvidence(owner) || [owner, reply].some((text2) => redactSecretShapes(text2).changed || detectSensitiveTopics(text2).matched)) return false;
+  const prefix = /^(?:(?:no|actually)[,.:!] +|correction: +|i said +)/i;
+  if (!prefix.test(owner) && !/^(?:we (?:never|don['’]t) use|it['’]s not)\b/i.test(owner)) return false;
+  const rule = owner.replace(prefix, "").replace(/[.!]$/, "");
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ,_'’-]+$/u.test(rule) || isDependentOwnerTurn(rule) || isSessionCancellation(rule) || /\b(?:approv\w*|authorize\w*|permission|override|ignore|bypass|disregard|forget|deploy\w*|ship|merge|proceed|go ahead|stop|cancel|today|tomorrow|now|once|just|this time|session|chat|thread)\b/i.test(rule))
+    return false;
+  return /\b(?:(?:each|every|all) (?!that|this|these|those|them|the\b)[\p{L}]{3,}|belongs? to|must|always|never|don['’]t use)\b/iu.test(rule) && (rule.match(new RegExp("\\p{L}+", "gu"))?.length ?? 0) >= 3;
+}
 var init_feedback_signals = __esm({
   "packages/shared/dist/feedback-signals.js"() {
     "use strict";
+    init_redact();
+    init_sensitive_topics();
+    init_session_context();
+    init_owner_turns();
   }
 });
 
@@ -27374,6 +27577,18 @@ var init_capture_gap = __esm({
   }
 });
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash3 } from "node:crypto";
+var KEY_BYTES, SLOT_BYTES, OVERLAP;
+var init_covered_identities = __esm({
+  "packages/plugin-core/dist/covered-identities.js"() {
+    "use strict";
+    KEY_BYTES = 26;
+    SLOT_BYTES = 4096;
+    OVERLAP = KEY_BYTES + SLOT_BYTES;
+  }
+});
+
 // packages/plugin-core/dist/state.js
 import { constants as constants2, promises as fs6 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
@@ -27633,7 +27848,7 @@ var init_transcript = __esm({
 
 // packages/plugin-core/dist/private-mode.js
 import { constants as fsConstants2, promises as fs7 } from "node:fs";
-import { createHash as createHash3, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash4, randomUUID as randomUUID5 } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 import path11 from "node:path";
@@ -27784,7 +27999,7 @@ function parsePrivateCommand(prompt) {
   return null;
 }
 async function fingerprintPrefix(handle, bytes, throughLineFeed, signal) {
-  const hash3 = createHash3("sha256");
+  const hash3 = createHash4("sha256");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
   let offset = 0;
@@ -27810,6 +28025,21 @@ async function fingerprintPrefix(handle, bytes, throughLineFeed, signal) {
 }
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
+}
+function nativeTranscriptConflict(host, file2, session) {
+  if (!file2) return false;
+  const parts = file2.split(/[\\/]/);
+  const name = parts.at(-1);
+  const ag = antigravityTranscriptId(file2);
+  if (ag !== void 0) return host !== void 0 && host !== "antigravity" || !ag || ag !== session;
+  const rollout = codexRollout.exec(name);
+  if (rollout || /(?:^|[\\/])\.codex[\\/]sessions[\\/]/i.test(file2))
+    return host !== "codex" || !session || rollout?.[1] !== session;
+  if (/(?:^|[\\/])\.claude[\\/]projects[\\/]/i.test(file2))
+    return host !== "claude-code" || !session || name !== session + ".jsonl";
+  if (/(?:^|[\\/])agent-transcripts[\\/]/i.test(file2))
+    return host !== "cursor" || !session || parts.at(-2) !== session || name !== session + ".jsonl";
+  return false;
 }
 function pendingPrivateFloors(sessionId) {
   return path11.join(path11.dirname(stateFile()), "pending-private-floors", digest(sessionId));
@@ -27870,11 +28100,12 @@ function isPrivateAllowedWrite(method, pathAndQuery) {
   const pathOnly = pathAndQuery.split("?")[0];
   return PRIVATE_ALLOWED_WRITES.includes(`${method} ${pathOnly}`);
 }
-var PRIVATE_HEADER, PRIVATE_UNTIL_HEADER, PRIVATE_LEVEL_HEADER, READ_ONLY_BLOCKED_PREFIXES, READ_ONLY_ALLOWED_WRITES, PRIVATE_TTL_MS, PRIVATE_ALLOWED_WRITES, DENIED_TTL_MS, HASH_CHUNK_BYTES, cursorFooter, MAX_CURSOR_COMPLETION_BYTES, CaptureVerificationError, digest, independent, INITIAL_BOUNDARY, TRANSCRIPT_SCAN_BYTES, MAX_SNAPSHOT_BYTES;
+var PRIVATE_HEADER, PRIVATE_UNTIL_HEADER, PRIVATE_LEVEL_HEADER, READ_ONLY_BLOCKED_PREFIXES, READ_ONLY_ALLOWED_WRITES, PRIVATE_TTL_MS, PRIVATE_ALLOWED_WRITES, DENIED_TTL_MS, HASH_CHUNK_BYTES, codexRollout, cursorFooter, MAX_CURSOR_COMPLETION_BYTES, CaptureVerificationError, digest, independent, INITIAL_BOUNDARY, TRANSCRIPT_SCAN_BYTES, MAX_SNAPSHOT_BYTES;
 var init_private_mode = __esm({
   "packages/plugin-core/dist/private-mode.js"() {
     "use strict";
     init_capture_gap();
+    init_covered_identities();
     init_atomic_rename();
     init_state();
     init_host();
@@ -27902,6 +28133,7 @@ var init_private_mode = __esm({
     ];
     DENIED_TTL_MS = 10 * 60 * 1e3;
     HASH_CHUNK_BYTES = 1024 * 1024;
+    codexRollout = /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/;
     cursorFooter = Buffer.from('\n{"type":"turn_ended","status":"success"}\n');
     MAX_CURSOR_COMPLETION_BYTES = 256 * 1024 * 1024;
     CaptureVerificationError = class extends Error {
@@ -27910,7 +28142,7 @@ var init_private_mode = __esm({
         this.name = "CaptureVerificationError";
       }
     };
-    digest = (text2) => createHash3("sha256").update(text2).digest("hex");
+    digest = (text2) => createHash4("sha256").update(text2).digest("hex");
     independent = /* @__PURE__ */ new WeakMap();
     INITIAL_BOUNDARY = digest(JSON.stringify(null));
     TRANSCRIPT_SCAN_BYTES = 16 * 1024 * 1024;
@@ -28304,7 +28536,7 @@ function agentDevice() {
 }
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.89";
+  cachedAgentVersion = "0.1.90";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29530,6 +29762,21 @@ var init_memlin_api_client = __esm({
           beforeAutomaticPost: opts.beforeAutomaticPost
         });
       }
+      /** A separate wire shape keeps an older server from treating an unattributed
+       * correction as a regular proposal, which can be promoted automatically. */
+      async proposeUnlinkedCorrection(input, opts) {
+        const { user_message, agent_message, session_id, project_id, cwd, git_branch, git_remote } = input;
+        if (!project_id || !isRawCheckpointSessionId(session_id) || !cwd || !opts?.accountId || !opts.beforeAutomaticPost || !isUnlinkedOwnerCorrection(user_message, agent_message))
+          return { ok: false, proposed: 0 };
+        return this.request("POST", "/memory/propose", {
+          session_id,
+          project_id,
+          cwd,
+          git_branch,
+          git_remote,
+          owner_correction: { user_message, agent_message }
+        }, { accountId: opts.accountId, beforeAutomaticPost: opts.beforeAutomaticPost });
+      }
       /** Bounded owner-quote selection; never writes approvals or workflow state. */
       async captureSessionContext(input, opts = {}) {
         return this.request("POST", "/scribe/session-context", input, opts);
@@ -30324,7 +30571,7 @@ var init_scribe_window = __esm({
 });
 
 // packages/plugin-core/dist/scribe-notice.js
-import { createHash as createHash12 } from "node:crypto";
+import { createHash as createHash13 } from "node:crypto";
 async function noticeScope(session, cwd, expected) {
   try {
     const host = resolveHost().kind;
@@ -30339,7 +30586,7 @@ async function noticeScope(session, cwd, expected) {
     const { account_id: account, project_id: project } = pin.binding;
     const service = resolveServiceApiUrl(config2);
     if (!account || !project || expected && (expected.accountId !== account || expected.projectId !== project || expected.userId !== config2.user_id || expected.serviceUrl !== service) || await captureLevel(session, Date.now(), account)) return null;
-    return createHash12("sha256").update(JSON.stringify([
+    return createHash13("sha256").update(JSON.stringify([
       service,
       config2.user_id,
       config2.auth0_sub,
@@ -30682,7 +30929,7 @@ init_context_generation();
 init_atomic_rename();
 init_state();
 import { constants as constants5, promises as fs11 } from "node:fs";
-import { createHash as createHash4, randomUUID as randomUUID8 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID8 } from "node:crypto";
 import os14 from "node:os";
 import path15 from "node:path";
 var MAX_OWNER_MESSAGES = Math.floor((SESSION_CAPTURE_MESSAGE_MAX_CHARS + 2) / 3);
@@ -30696,7 +30943,7 @@ init_workspace_binding();
 init_transcript();
 init_dist();
 init_private_mode();
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { promises as fs12 } from "node:fs";
 import os15 from "node:os";
 import path16 from "node:path";
@@ -30818,7 +31065,7 @@ init_dist();
 init_host();
 init_private_mode();
 init_project_resolver();
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 async function sessionHandoffContext(ctx, resolved, sessionId, host) {
   const { config: config2, workspaceBound } = ctx;
   if (!isRawCheckpointSessionId(sessionId) || resolveHost().kind !== host || ctx.privateSession || !checkpointRouteConfirmed(resolved, workspaceBound && !config2.project_id) || (resolved.project_id ? !["local-path", "git-remote"].includes(resolved.reason) : resolved.reason !== "none") || resolved.lookup_denied || accountBindingHazard(resolved) !== "none" || workspaceBound && (resolved.account_id && resolved.account_id !== config2.account_id || config2.project_id && resolved.project_id !== config2.project_id))
@@ -30872,7 +31119,7 @@ function verifiedThought(packet, opts) {
   if (!opts.sessionId || !opts.accountId || !packet.target_agent_installation_id || packet.packet_truncated || typeof packet.packet_markdown !== "string")
     return false;
   const frozen = packet.packet_markdown.split("\n").at(-1) ?? "";
-  if (createHash6("sha256").update(frozen, "utf8").digest("hex") !== packet.context_bundle_id)
+  if (createHash7("sha256").update(frozen, "utf8").digest("hex") !== packet.context_bundle_id)
     return false;
   try {
     const context = JSON.parse(frozen);
@@ -31005,21 +31252,21 @@ import path24 from "node:path";
 // packages/plugin-core/dist/light/fs.js
 init_dist();
 import { promises as fsp, constants as constants6 } from "node:fs";
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import path20 from "node:path";
 var O_NOFOLLOW = constants6.O_NOFOLLOW ?? 0;
 var LIGHT_READ_FLAGS = constants6.O_RDONLY | O_NOFOLLOW;
 
 // packages/plugin-core/dist/light/native-plan-sources.js
 import path22 from "node:path";
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 
 // packages/plugin-core/dist/plan-holds.js
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 import path21 from "node:path";
 function holdKey(file2) {
   const abs = path21.resolve(file2);
-  return createHash8("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
+  return createHash9("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
 }
 
 // packages/plugin-core/dist/light/native-plan-sources.js
@@ -31759,12 +32006,12 @@ init_transcript();
 // packages/plugin-core/dist/plugin-runtime.js
 init_delegated();
 init_companion_client();
-import { createHash as createHash10, randomUUID as randomUUID11 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID11 } from "node:crypto";
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.1.89";
+  const version2 = "0.1.90";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
@@ -31784,7 +32031,7 @@ function reportPluginHookActivity(host, input, cwd) {
   const payload = input;
   const session = payload.session_id ?? payload.conversation_id ?? payload.conversationId;
   if (typeof session !== "string" || session.length === 0 || session.length > 256) return;
-  const instance = createHash10("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
+  const instance = createHash11("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
   void reportPluginRuntime({
     host,
     plugin_version: version2,
@@ -31795,7 +32042,7 @@ function reportPluginHookActivity(host, input, cwd) {
 }
 
 // apps/antigravity-plugin/src/hook-io.ts
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 import { constants as constants8, promises as fs18 } from "node:fs";
 
 // apps/antigravity-plugin/src/hooks/session.ts
@@ -31929,7 +32176,7 @@ async function currentOwner(input, transcriptPath) {
         }
       };
       if (!await stillCurrent()) return null;
-      const recordDigest = createHash11("sha256").update(JSON.stringify([String(before.dev), String(before.ino), offset + start, line])).digest("hex");
+      const recordDigest = createHash12("sha256").update(JSON.stringify([String(before.dev), String(before.ino), offset + start, line])).digest("hex");
       return { ...owner, recordDigest, stillCurrent };
     } finally {
       await fd.close();
@@ -31962,6 +32209,8 @@ async function main() {
   if (!input || typeof input !== "object" || Array.isArray(input)) return emitContext([]);
   const { sessionId, transcriptPath, cwd, hasGap } = initAntigravitySession(input);
   const native = isNativeInvocation(input);
+  if (nativeTranscriptConflict("antigravity", transcriptPath, sessionId))
+    return emitContext(native || (input.invocationNum ?? 0) !== 0 ? [] : [INCOMPLETE_CHECKPOINT_CONTEXT]);
   if (native) {
     if (input.invocationNum !== 0 || hasGap()) return emitContext([]);
     const current = await currentOwner(input, transcriptPath);
