@@ -699,8 +699,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path23, errorMaps, issueData } = params;
-      const fullPath = [...path23, ...issueData.path || []];
+      const { data, path: path24, errorMaps, issueData } = params;
+      const fullPath = [...path24, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -1008,11 +1008,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path23, key) {
+      constructor(parent, value, path24, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path23;
+        this._path = path24;
         this._key = key;
       }
       get path() {
@@ -4805,19 +4805,19 @@ var init_context_engine = __esm({
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref, path: path23, location }) => {
+      references.forEach(({ ref, path: path24, location }) => {
         const identity = contextReferenceIdentityKey(ref);
         const prior = seen.get(identity);
         if (prior && prior.revision !== ref.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path23,
+            path: path24,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path23,
+            path: path24,
             message: `duplicate linked context ${identity}`
           });
         }
@@ -5131,11 +5131,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref, path: path23 } of references) {
+        for (const { ref, path: path24 } of references) {
           if (!contextKeys.has(contextReferenceKey(ref))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path23,
+              path: path24,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -9694,10 +9694,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path23) {
-  if (!path23)
+function getElementAtPath(obj, path24) {
+  if (!path24)
     return obj;
-  return path23.reduce((acc, key) => acc?.[key], obj);
+  return path24.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9946,11 +9946,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path23, issues) {
+function prefixIssues(path24, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path23);
+    iss.path.unshift(path24);
     return iss;
   });
 }
@@ -10139,7 +10139,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path23 = []) => {
+  const processError = (error41, path24 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -10149,7 +10149,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path23, ...issue2.path];
+        const fullpath = [...path24, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10179,9 +10179,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path23) {
+function toDotPath(path24) {
   const segs = [];
-  for (const seg of path23) {
+  for (const seg of path24) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -24852,10 +24852,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path23 }) => {
+    targets.forEach(({ target, path: path24 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path23,
+          path: path24,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -24885,7 +24885,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path23, pathBounds) => {
+  const visit = (stageId, path24, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -24901,7 +24901,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path23, stageId];
+      const currentPath = [...path24, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -24948,18 +24948,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path23) {
-  if (path23.startsWith("/") || path23.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path23) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path23)) {
+function validateRelativePackPath(path24) {
+  if (path24.startsWith("/") || path24.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path24) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path24)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path23)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path23)) return "encoded path traversal is not allowed";
-  if (path23.includes("\\")) return "path must use forward slashes";
-  if (path23.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path24)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path24)) return "encoded path traversal is not allowed";
+  if (path24.includes("\\")) return "path must use forward slashes";
+  if (path24.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path23.split("/").some((segment) => segment.length === 0)) {
+  if (path24.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -25006,22 +25006,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path23 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path24 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path23,
+          path: path24,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path23,
+          path: path24,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path23,
+          path: path24,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -26083,8 +26083,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path23) => !path23.startsWith("/") && !path23.includes("\\") && !path23.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path23),
+      (path24) => !path24.startsWith("/") && !path24.includes("\\") && !path24.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path24),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -26556,9 +26556,20 @@ async function companionRequest(method, body, opts = {}) {
   });
 }
 async function companionStatus(opts = {}) {
-  const status = await companionRequest("status.get", {}, opts);
+  const brief = opts.includeWorkspaces === false;
+  const status = await companionRequest(
+    "status.get",
+    brief ? { include_workspaces: false } : {},
+    opts
+  );
   if (!status) return null;
-  if (status.protocol < MIN_COMPANION_PROTOCOL || status.protocol > MAX_COMPANION_PROTOCOL) {
+  const count = status.registered_workspace_count;
+  if (status.workspaces_omitted !== void 0 || count !== void 0) {
+    if (!brief || status.workspaces_omitted !== true || !Array.isArray(status.workspaces) || status.workspaces.length !== 0 || typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+      return null;
+    }
+  }
+  if (!Number.isInteger(status.protocol) || status.protocol < MIN_COMPANION_PROTOCOL || status.protocol > MAX_COMPANION_PROTOCOL) {
     return null;
   }
   return status;
@@ -26635,7 +26646,7 @@ function companionDelegationEnabled(env = process.env) {
 }
 async function companionForDelegation() {
   if (!companionDelegationEnabled()) return null;
-  const status = await companionStatus();
+  const status = await companionStatus({ includeWorkspaces: false });
   return isCompanionHealthyForDelegation(status) ? status : null;
 }
 function resetCompanionClientCache() {
@@ -27264,6 +27275,7 @@ var init_capture_gap = __esm({
 function isDelegatedHook(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const hook = input;
+  if ("rootConversationId" in hook && (typeof hook.rootConversationId !== "string" || !hook.rootConversationId.trim() || hook.rootConversationId !== hook.conversationId)) return true;
   const event = hook.hook_event_name ?? hook.hookEventName;
   if (typeof event === "string" && /^subagent(?:start|stop)$/i.test(event)) return true;
   return hook.is_subagent === true || hook.isSubagent === true || hook.isSidechain === true || hook.is_sidechain === true || hook.delegated === true || hook.is_parallel_worker === true || hook.isParallelWorker === true || [
@@ -27811,7 +27823,7 @@ function agentDevice() {
 }
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.82";
+  cachedAgentVersion = "0.1.83";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29283,8 +29295,8 @@ var init_memlin_api_client = __esm({
         if (opts.severity) qs.set("severity", opts.severity);
         if (opts.limit) qs.set("limit", String(opts.limit));
         const query = qs.toString();
-        const path23 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-        return this.request("GET", path23, void 0, {
+        const path24 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+        return this.request("GET", path24, void 0, {
           accountId: opts.accountId,
           maxRetries: opts.maxRetries,
           requestTimeoutMs: opts.requestTimeoutMs
@@ -31059,6 +31071,10 @@ function parsePlanFile(raw) {
 // apps/antigravity-plugin/src/hooks/session-start.ts
 init_hook_exit();
 
+// apps/antigravity-plugin/src/hook-io.ts
+init_private_mode();
+init_transcript();
+
 // packages/plugin-core/dist/plugin-runtime.js
 init_delegated();
 init_companion_client();
@@ -31067,7 +31083,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.1.82";
+  const version2 = "0.1.83";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
@@ -31246,18 +31262,21 @@ async function ensureAntigravityPermissionGrants(homeDir = os18.homedir()) {
 }
 
 // apps/antigravity-plugin/src/hooks/session.ts
+import path23 from "node:path";
 init_transcript();
 function initAntigravitySession(input) {
   process.env.MEMLIN_HOST = "antigravity";
-  const transcriptPath = input?.transcriptPath || input?.transcript_path || input?.transcript;
+  const transcript = input?.transcriptPath || input?.transcript_path || input?.transcript;
+  const transcriptPath = typeof transcript === "string" ? transcript : void 0;
   const ids = [input?.conversationId, input?.session_id, input?.session].filter((id) => typeof id === "string" && !!id.trim()).map((id) => id.trim());
   const sessionId = ids[0] ?? sessionIdFromTranscriptPath(transcriptPath);
   if (sessionId) process.env.MEMLIN_SESSION_ID = sessionId;
   else delete process.env.MEMLIN_SESSION_ID;
+  const root = Array.isArray(input?.workspacePaths) ? input.workspacePaths[0] : null;
   return {
     sessionId,
     transcriptPath,
-    cwd: input?.workspacePaths?.[0] || input?.cwd || process.cwd(),
+    cwd: typeof root === "string" && root || typeof input?.cwd === "string" && input.cwd || process.cwd(),
     aliasSessionIds: ids.slice(1),
     hasGap: () => hasCaptureGap("antigravity", sessionId) || ids.some((id) => id !== sessionId && hasCaptureGap("antigravity", id))
   };

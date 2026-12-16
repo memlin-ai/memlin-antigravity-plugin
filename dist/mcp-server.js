@@ -40845,8 +40845,8 @@ function isValidIban(match) {
 function isValidAbaRouting(match) {
   if (!/^\d{9}$/.test(match)) return false;
   const prefix = Number(match.slice(0, 2));
-  const validPrefix = prefix <= 12 || prefix >= 21 && prefix <= 32 || prefix >= 61 && prefix <= 72 || prefix === 80;
-  if (!validPrefix) return false;
+  const validPrefix2 = prefix <= 12 || prefix >= 21 && prefix <= 32 || prefix >= 61 && prefix <= 72 || prefix === 80;
+  if (!validPrefix2) return false;
   const d2 = (i2) => match.charCodeAt(i2) - 48;
   const sum = 3 * (d2(0) + d2(3) + d2(6)) + 7 * (d2(1) + d2(4) + d2(7)) + (d2(2) + d2(5) + d2(8));
   return sum % 10 === 0;
@@ -57349,9 +57349,20 @@ async function companionRequest(method, body, opts = {}) {
   });
 }
 async function companionStatus(opts = {}) {
-  const status = await companionRequest("status.get", {}, opts);
+  const brief = opts.includeWorkspaces === false;
+  const status = await companionRequest(
+    "status.get",
+    brief ? { include_workspaces: false } : {},
+    opts
+  );
   if (!status) return null;
-  if (status.protocol < MIN_COMPANION_PROTOCOL || status.protocol > MAX_COMPANION_PROTOCOL) {
+  const count2 = status.registered_workspace_count;
+  if (status.workspaces_omitted !== void 0 || count2 !== void 0) {
+    if (!brief || status.workspaces_omitted !== true || !Array.isArray(status.workspaces) || status.workspaces.length !== 0 || typeof count2 !== "number" || !Number.isSafeInteger(count2) || count2 < 0) {
+      return null;
+    }
+  }
+  if (!Number.isInteger(status.protocol) || status.protocol < MIN_COMPANION_PROTOCOL || status.protocol > MAX_COMPANION_PROTOCOL) {
     return null;
   }
   return status;
@@ -57428,7 +57439,7 @@ function companionDelegationEnabled(env = process.env) {
 }
 async function companionForDelegation() {
   if (!companionDelegationEnabled()) return null;
-  const status = await companionStatus();
+  const status = await companionStatus({ includeWorkspaces: false });
   return isCompanionHealthyForDelegation(status) ? status : null;
 }
 function resetCompanionClientCache() {
@@ -95214,6 +95225,20 @@ async function listReviewDue(ctx, rawArgs) {
 
 // packages/mcp-tools/src/prompts.ts
 init_dist();
+async function promptCheckpointProof(result, text3, { path: path29, minimum }) {
+  const items = result.bundle?.session_working;
+  const item = items?.[0];
+  if (!Array.isArray(items) || items.length > 1 || items.length && !item || item && (item.citation?.path !== path29 || !item.body?.trim() || typeof item.id !== "string" || !item.id || !Number.isSafeInteger(item.citation.version_number) || item.citation.version_number < 1) || minimum && (!item || item.id !== minimum.documentId || item.citation.version_number < minimum.version)) {
+    throw new Error("checkpoint not confirmed");
+  }
+  return {
+    version: 1,
+    path_sha256: await sha256Hex(path29),
+    document_id: item?.id ?? null,
+    version_number: item?.citation.version_number ?? null,
+    text_sha256: await sha256Hex(text3)
+  };
+}
 function argError(message) {
   const e2 = new Error(message);
   e2.mcpCode = -32602;
@@ -95326,7 +95351,7 @@ var PROMPTS = [
 function listPrompts() {
   return PROMPTS.map((p2) => ({ ...p2, arguments: [...p2.arguments] }));
 }
-async function getPrompt(ctx, name, args, resolveFn) {
+async function getPrompt(ctx, name, args, resolveFn, checkpoint) {
   const a2 = args ?? {};
   switch (name) {
     case "memlin-resolve": {
@@ -95334,6 +95359,7 @@ async function getPrompt(ctx, name, args, resolveFn) {
       if (!task) throw argError('memlin-resolve requires a non-empty "task" argument.');
       const projectId = typeof a2.project_id === "string" && a2.project_id.trim() ? a2.project_id.trim() : null;
       let text3;
+      let proof;
       if (!resolveFn) {
         text3 = `# Memlin context for: ${task}
 
@@ -95342,6 +95368,9 @@ _Direct resolve is unavailable on this connection \u2014 call the \`memlin_resol
         try {
           const result = await resolveFn({ task, project_id: projectId });
           text3 = renderBundleText(result, task);
+          if (checkpoint) {
+            proof = { "memlin.ai/checkpoint": await promptCheckpointProof(result, text3, checkpoint) };
+          }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           text3 = `# Memlin context for: ${task}
@@ -95351,7 +95380,8 @@ _Could not resolve workspace context (${msg}). Proceeding without it; retry meml
       }
       return {
         description: `Memlin context for: ${task}`,
-        messages: [{ role: "user", content: { type: "text", text: text3 } }]
+        messages: [{ role: "user", content: { type: "text", text: text3 } }],
+        ...proof ? { _meta: proof } : {}
       };
     }
     case "memlin-ask": {
@@ -99075,6 +99105,7 @@ init_atomic_rename();
 function isDelegatedHook(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const hook = input;
+  if ("rootConversationId" in hook && (typeof hook.rootConversationId !== "string" || !hook.rootConversationId.trim() || hook.rootConversationId !== hook.conversationId)) return true;
   const event = hook.hook_event_name ?? hook.hookEventName;
   if (typeof event === "string" && /^subagent(?:start|stop)$/i.test(event)) return true;
   return hook.is_subagent === true || hook.isSubagent === true || hook.isSidechain === true || hook.is_sidechain === true || hook.delegated === true || hook.is_parallel_worker === true || hook.isParallelWorker === true || [
@@ -99098,6 +99129,18 @@ function sessionIdFromTranscriptPath(p2) {
 }
 function object5(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function antigravityInput(value, line, purpose) {
+  const row = object5(value);
+  if (!row || row.type !== "USER_INPUT" && row.source !== "USER_EXPLICIT") return void 0;
+  if (row.type !== "USER_INPUT" || row.source !== "USER_EXPLICIT" || typeof row.content !== "string" || line.length > 128 * 1024 || Object.keys(row).some((key2) => !["type", "source", "content", "step_index"].includes(key2)) || (row.step_index !== void 0 || purpose === "checkpoint") && (!Number.isSafeInteger(row.step_index) || row.step_index < 0)) return null;
+  const fields = line.match(/"(?:[^"\\]|\\.)*"|:/g)?.filter((part) => part === ":").length;
+  if (fields !== Object.keys(row).length) return null;
+  const wrapped = (purpose === "prompt" ? /^<USER_REQUEST>([\s\S]+)<\/USER_REQUEST>$/u : /^<USER_REQUEST>\r?\n([\s\S]+)\r?\n<\/USER_REQUEST>$/u).exec(row.content);
+  const prompt = (wrapped?.[1] ?? row.content).trim();
+  if (!prompt || /<\/?USER_REQUEST\b/iu.test(prompt) || !wrapped && purpose === "checkpoint")
+    return null;
+  return { prompt, stepIndex: row.step_index };
 }
 function cursorCheckpointTurn(value) {
   const row = object5(value);
@@ -99152,15 +99195,8 @@ function parseTranscriptTurn(value, includeHarnessMarker = false) {
   };
   if (message.phase != null && !["commentary", "partial_answer", "final_answer"].includes(message.phase))
     return blocked;
-  let metadata = message.internal_chat_message_metadata_passthrough;
-  if (typeof metadata === "string") {
-    try {
-      metadata = JSON.parse(metadata);
-    } catch {
-      return blocked;
-    }
-  }
-  if (metadata != null && !object5(metadata)) return blocked;
+  const metadata = chatMetadata(message);
+  if (metadata === null) return blocked;
   const attribution = metadata?.content_item_metadata;
   if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
     return blocked;
@@ -99208,6 +99244,15 @@ function parseTranscriptTurn(value, includeHarnessMarker = false) {
     ownerEvidence,
     ...typeof message.id === "string" && message.id ? { id: message.id } : typeof row.uuid === "string" && row.uuid ? { id: row.uuid } : {}
   };
+}
+function chatMetadata(message) {
+  const raw = message?.internal_chat_message_metadata_passthrough;
+  if (raw == null) return void 0;
+  try {
+    return object5(typeof raw === "string" ? JSON.parse(raw) : raw);
+  } catch {
+    return null;
+  }
 }
 
 // packages/plugin-core/dist/private-mode.js
@@ -99515,6 +99560,8 @@ var ActiveOwnerTurnError = class extends CaptureVerificationError {
   }
 };
 function turnScanner(cursor, allowed, signal, currentPrompt, select) {
+  const antigravity = !cursor && process.env.MEMLIN_HOST === "antigravity";
+  let nativeInput = false;
   let owner = false;
   let matched = false;
   let completedEnd = 0;
@@ -99533,6 +99580,17 @@ function turnScanner(cursor, allowed, signal, currentPrompt, select) {
       if (cursor || row?.type !== "api-request-blob" || JSON.stringify(row) !== line)
         throw new CaptureVerificationError();
       return;
+    }
+    if (antigravity) {
+      const input = antigravityInput(row, line, "checkpoint");
+      if (nativeInput || input !== void 0) {
+        if (allowed) throw new CaptureVerificationError();
+        if (input && !owner && !nativeInput && input.prompt.length <= 32e3)
+          messages.push(input.prompt);
+        else messages.length = 0;
+        nativeInput = true;
+        return;
+      }
     }
     const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true);
     if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
@@ -99561,7 +99619,12 @@ function turnScanner(cursor, allowed, signal, currentPrompt, select) {
   }
   return {
     accept,
-    result: () => ({ completedEnd, owner: owner && !matched, messages: chars <= 32e3 ? messages : [] })
+    result: () => ({
+      completedEnd,
+      nativeInput,
+      owner: nativeInput || owner && !matched,
+      messages: chars <= 32e3 ? messages : []
+    })
   };
 }
 async function scanSuffix(handle, size, start, cursor, signal, currentPrompt, select) {
@@ -99602,7 +99665,7 @@ async function scanSuffix(handle, size, start, cursor, signal, currentPrompt, se
     throw new CaptureVerificationError();
   }
 }
-async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity) {
+async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn) {
   const cursor = isCursorTranscriptPath(transcriptPath);
   if (cursor) await verifyCursorPath(transcriptPath, sessionId, cwd);
   if (!sources.length) throw new Error("Missing recovery source");
@@ -99613,12 +99676,13 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
   const inspect2 = async (stat, earlier) => {
     signal?.throwIfAborted();
     if (!stat.isFile()) throw new Error("Invalid recovery transcript");
+    const checks = openTurn ? [...sources, openTurn] : sources;
     const verified = await verifyPrefixes(
       handle,
       transcriptPath,
       stat.size,
       floor,
-      earlier ? [...sources, earlier] : sources,
+      earlier ? [...checks, earlier] : checks,
       !!beforeResolve,
       signal
     );
@@ -99660,7 +99724,6 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       throw new MissedExchangeError(missed);
     }
     if (suffix?.owner) {
-      if (!suffix.messages.length) throw new CaptureVerificationError();
       throw new ActiveOwnerTurnError({ messages: suffix.messages, source: verified });
     }
   };
@@ -99684,7 +99747,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.82";
+  cachedAgentVersion = "0.1.83";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -103487,7 +103550,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.82";
+  const version5 = "0.1.83";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -104083,10 +104146,13 @@ function restoreOwnerMessages(joined, lengths) {
     throw new Error("Invalid checkpoint message boundaries");
   return messages;
 }
-function validSource(value) {
-  return value && ["transcript", "boundary", "sha256", "event"].every(
+function validPrefix(value) {
+  return value && ["transcript", "boundary", "sha256"].every(
     (key2) => typeof value[key2] === "string" && /^[a-f0-9]{64}$/.test(value[key2])
-  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0 && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
+  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
+}
+function validSource(value) {
+  return validPrefix(value) && typeof value.event === "string" && /^[a-f0-9]{64}$/.test(value.event) && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
 }
 function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
@@ -104101,11 +104167,81 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   /** Serialize overlapping native lifecycle events only within this exact
    * service, actor, account, project, session and privacy boundary. */
   async lockCapture(signal) {
+    return this.lockJournal(this.captureGuards(), signal);
+  }
+  // Cursor's capture lock can span a network write. Publishing a verified
+  // cancellation must not wait behind it. Only local hold writers compete
+  // here and readers see the previous or next complete marker atomically.
+  async lockOpenTurn(signal) {
+    return this.lockJournal(this.captureGuards() + ".turn", signal);
+  }
+  async lockJournal(guards, signal) {
     await this.safeDirectory(true);
-    const guards = this.captureGuards();
     await fs14.mkdir(guards, { recursive: true, mode: 448 });
     if (!(await fs14.lstat(guards)).isDirectory()) throw new CheckpointRecoveryConflict();
     return lockScopedDirectory(guards, signal);
+  }
+  /** A lifecycle hook can see a correction before Stop queues its answer.
+   * Persist only a verified prefix in this exact journal, never the message.
+   * A newer receipt for the same prefix alone cannot lift the hold. */
+  async openTurn() {
+    if (!await this.safeDirectory(false)) return null;
+    const handle = await fs14.open(
+      path23.join(this.directory, "open-turn"),
+      constants4.O_RDONLY | constants4.O_NOFOLLOW | constants4.O_NONBLOCK
+    ).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+      return null;
+    });
+    if (!handle) return null;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 512) throw new CheckpointRecoveryConflict();
+      const row = JSON.parse(await handle.readFile("utf8"));
+      if (!validPrefix(row) || row.boundary !== this.identity.captureBoundary || Object.keys(row).length !== 4)
+        throw new CheckpointRecoveryConflict();
+      return row;
+    } finally {
+      await handle.close();
+    }
+  }
+  /** Only after a single transcript scan has verified BOTH these prefixes.
+   * A delayed observer can publish a cancellation after another writer saved
+   * a longer, different file. Byte order alone is never proof of coverage.
+   * If interrupted, the next authenticated inspection can finish this step. */
+  async retireVerifiedTurn(verified, source, signal) {
+    if (!verified || source.transcript !== verified.transcript || source.boundary !== verified.boundary || source.bytes <= verified.bytes) return;
+    const release = await this.lockOpenTurn(signal);
+    try {
+      if (checkpointFingerprint(await this.openTurn()) !== checkpointFingerprint(verified)) return;
+      const latest = await this.latestReceipt();
+      if (!latest || latest.uncertain || checkpointFingerprint(latest.source) !== checkpointFingerprint(source)) return;
+      signal.throwIfAborted();
+      await fs14.unlink(path23.join(this.directory, "open-turn"));
+    } finally {
+      await release();
+    }
+  }
+  /** Caller holds lockOpenTurn. A stale reader must never lower the watermark. */
+  async holdOpenTurn(source, anchor, verified) {
+    const { transcript, boundary, bytes, sha256 } = source;
+    if (!validPrefix(source) || boundary !== this.identity.captureBoundary || anchor.transcript !== transcript || anchor.boundary !== boundary || anchor.bytes >= bytes || !validSource(anchor))
+      throw new CheckpointRecoveryConflict();
+    const prior = await this.openTurn();
+    if (prior && (prior.transcript !== transcript || prior.bytes > bytes || prior.bytes === bytes && prior.sha256 !== sha256)) throw new CheckpointRecoveryConflict();
+    if (prior?.bytes === bytes) return;
+    if (prior && prior.bytes >= anchor.bytes && checkpointFingerprint(prior) !== checkpointFingerprint(verified))
+      throw new CheckpointRecoveryConflict();
+    const target = path23.join(this.directory, "open-turn");
+    const temporary = target + "." + randomUUID9();
+    const file3 = await fs14.open(temporary, "wx", 384);
+    try {
+      await file3.writeFile(JSON.stringify({ transcript, boundary, bytes, sha256 }));
+      await file3.sync();
+    } finally {
+      await file3.close();
+    }
+    await atomicRename(temporary, target);
   }
   /** A fresh start cannot enter the ordinary replay queue. Retain just the
    * last attempted prefix, never its text. The caller holds lockCapture and
@@ -104508,6 +104644,9 @@ var PENDING_BUNDLE_PRUNE_AGE_MS = 24 * 60 * 60 * 1e3;
 // packages/plugin-core/dist/continuity.js
 var CONTINUITY_WINDOW_MS = 10 * 60 * 1e3;
 async function directResolveCheckpoint(scope) {
+  return readCheckpoint(scope);
+}
+async function readCheckpoint(scope, activePrefix) {
   try {
     const { host: host2, cwd, sessionId, serviceUrl, userId, accountId, projectId, authSubject } = scope;
     if (hasCaptureGap(host2, sessionId)) return null;
@@ -104551,11 +104690,13 @@ async function directResolveCheckpoint(scope) {
       ]);
       if (pending.length || writes.length || latest?.uncertain || needsFreshCheckpoint(boundary, latest))
         return null;
+      const held = await inputs.openTurn();
+      if (activePrefix !== void 0 ? !held || held.sha256 !== activePrefix || !scope.transcriptPath : held) return null;
       if (latest && !checkpointId) return null;
       if (latest) receipt = { documentId: latest.documentId, version: latest.version };
     }
     return {
-      key: checkpointFingerprint([scope, authRevision, workspace, level, boundary, generation, checkpointId, receipt]),
+      key: checkpointFingerprint([scope, authRevision, workspace, level, boundary, generation, checkpointId, receipt, activePrefix]),
       level,
       sessionId,
       checkpointId,
@@ -105303,7 +105444,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.82"?.trim();
+  const env = "0.1.83"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -105571,7 +105712,7 @@ function companionRequestProfile(args) {
 var CONTEXT_ALREADY_DELIVERED = "Memlin already delivered the context for this turn, so it was not fetched again. Work from the Memlin context already in this turn. For anything beyond it, use memlin_search, memlin_read_memory or memlin_get_document.";
 async function reuseHookResolve(args, routing, guard) {
   if (agentKind() !== "codex" || guard.sessionId && !guard.scoped) return null;
-  const status = await companionStatus({ timeoutMs: 400 }).catch(() => null);
+  const status = await companionStatus({ timeoutMs: 400, includeWorkspaces: false }).catch(() => null);
   if (!status?.capabilities?.includes("resolve-v2-checkpoint-scope")) return null;
   let joined = null;
   try {
@@ -105631,7 +105772,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.82",
+          plugin_version: "0.1.83",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
