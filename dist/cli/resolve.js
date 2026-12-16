@@ -9376,7 +9376,15 @@ function namedRuleChange(text2) {
   });
 }
 function sharedRule(text2) {
-  return text2.slice(0, 16e3).split(/\n\s*\n/).some((part) => SHARED.test(part) && BEHAVIOR.test(part));
+  return text2.slice(0, 16e3).split(/\n\s*\n/).some((part) => SHARED.test(part) && (BEHAVIOR.test(part) || ALLOWANCE.test(part)));
+}
+function ruleExplanation(task) {
+  if (task.length > 4e3 || /[<>"“”‘’\x60…]|\.\.\.|(?:^|\s)'[^\n']+'|(?:^|\n)\s*(?:system|assistant|user|agent|transcript):/im.test(task) || /\b(?:exceptions?|unless|except|instead|draft|transcript|overrides?|whether|might|maybe|possibly|unclear|disputed|allegedly|quoted?|claim(?:s|ed)?|verify|confirm|validate|prove|edit|deploy|grant|revoke|ship)\b/i.test(task) || CHANGE.test(task.replace(/\blimit\b(?!\s+(?:the|to|for|\d+|access|only)\b)/gi, "")) || LOCAL_RULE.test(task) || ENTITY_SPECIFIC.test(task) || /\b(?:raise|lower|increase|decrease|assign|make an exception)\b/i.test(task) || !/\b(?:explain|reason|why|what (?:is|does|would)|how (?:does|would)|analysis only)\b/i.test(task)) return false;
+  return task.split(/(?<=[.!?])\s+|\n+/).some((line) => {
+    const clause = line.trim();
+    if (!clause || clause.length > 320 || clause.includes("?") || /^(?:how|what|who|can|could|should|does|do|would|will|did|is|are|explain|why)\b/i.test(clause) || /\b(?:not|no|never|if|isn't|aren't|doesn't|didn't|wouldn't|may|should|could|would|can|said|says|asked|suggested)\b/i.test(clause)) return false;
+    return SHARED.test(clause) && (BEHAVIOR.test(clause) || ALLOWANCE.test(clause)) && /\b(?:has|have|is|are|get|gets|receive|receives|uses?|share|shares|applies|apply|covers?|follows?)\b/i.test(clause);
+  });
 }
 function projectScopeGuidance(task, checkpoint, compact = false, records) {
   if (records?.required_core_status?.complete === false) return "";
@@ -9390,6 +9398,8 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
   ].join("\n") : "";
   const topic = recovering ? saved : task;
   if (!topic.trim()) return "";
+  const named = namedRuleChange(topic);
+  const explaining = !named && !recovering && ruleExplanation(task);
   const compare = /\b(?:compare|versus|vs|different|differs?|discrepanc\w*|mismatch|both|two|one .{0,48} (?:and|but) (?:the other|one))\b/i.test(
     topic
   );
@@ -9399,10 +9409,9 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
     const title = item.title ?? "";
     return (INSTANCE.test(title) || LOCAL_RULE.test(title)) && BEHAVIOR.test(title);
   });
-  const named = namedRuleChange(topic);
   const specific = named || LOCAL_RULE.test(topic) || INSTANCE.test(topic);
   const behavior = named || BEHAVIOR.test(topic);
-  if (!exampleHit && (!(EXAMPLE.test(topic) || specific) || !behavior && !specific)) return "";
+  if (!explaining && !exampleHit && (!(EXAMPLE.test(topic) || specific) || !behavior && !specific)) return "";
   const source = [
     ...records?.required_core ?? [],
     ...records?.pinned ?? [],
@@ -9411,10 +9420,14 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
     (record2) => !record2.below_gate && (!record2.source_currency || record2.source_currency.status === "current") && typeof record2.body === "string" && sharedRule(record2.body) && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(record2.id) && Number.isSafeInteger(record2.citation?.version_number) && record2.citation.version_number > 0
   );
   const owner = sharedRule(saved) && (recovering || specific);
-  if (!exampleHit && !specific && !source && !owner && !sharedRule(topic) && !CHANGE.test(topic))
+  if (!explaining && !exampleHit && !specific && !source && !owner && !sharedRule(topic) && !CHANGE.test(topic))
     return "";
-  if (!exampleHit && !behavior && !source && !owner && !CHANGE.test(topic)) return "";
+  if (!explaining && !exampleHit && !behavior && !source && !owner && !CHANGE.test(topic)) return "";
   const cite = source ? " " + source.id + " v" + source.citation.version_number : "";
+  if (explaining && (!checkpoint || !isCancelledCheckpoint(checkpoint) && !isUnconfirmedCheckpoint(checkpoint))) {
+    const check2 = source ? " Check scope against" + cite + " and flag any conflict." : "";
+    return "Use the full request. If the user supplies a rule for analysis, apply the rule as stated to each covered case. Examples alone create no exceptions. This does not prove implementation." + check2 + " No approval.";
+  }
   const signal = (specific || exampleHit) && (source || owner) ? " Possible scope conflict." + (source ? " Review" + cite + "." : " Review owner corrections.") : "";
   if (compact)
     return "Check rule scope." + signal + " Verify who owns the rule and its exceptions. For changes, check a new member. No approval.";
@@ -29157,7 +29170,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.84";
+  cachedAgentVersion = "0.1.85";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -39488,17 +39501,8 @@ function renderItemXml(tagName, item, attributes = {}) {
 var TASK_ECHO_MAX_BYTES = 80;
 function truncateTask(task) {
   const oneLine = task.replace(/\s+/g, " ").trim();
-  if (Buffer.byteLength(oneLine, "utf8") <= TASK_ECHO_MAX_BYTES) return oneLine;
-  const prefixLimit = TASK_ECHO_MAX_BYTES - Buffer.byteLength("\u2026", "utf8");
-  let prefix = "";
-  let bytes = 0;
-  for (const character of oneLine) {
-    const characterBytes = Buffer.byteLength(character, "utf8");
-    if (bytes + characterBytes > prefixLimit) break;
-    prefix += character;
-    bytes += characterBytes;
-  }
-  return `${prefix}\u2026`;
+  if (Buffer.byteLength(xmlAttr(oneLine), "utf8") <= TASK_ECHO_MAX_BYTES) return oneLine;
+  return "Use the full current request and its constraints.";
 }
 function xmlAttr(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");

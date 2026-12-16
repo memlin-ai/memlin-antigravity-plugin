@@ -23,8 +23,8 @@ Before performing non-trivial work, research, architectural reviews, or code mod
    - **Do NOT begin by running blind filesystem scans (`find`, `grep`, `git log`, `git show`)** for topics or architecture that Memlin already tracks. Check Memlin first.
 2. **Handoffs**: The native `PreInvocation` hook automatically checks and accepts assigned Antigravity handoffs at session start. If a handoff packet was injected, use it as your task brief and do not call `memlin_list_handoffs` or accept it again. Call `memlin_update_handoff` when completing an injected handoff, or `memlin_list_handoffs` only when explicitly asked to check handoffs mid-session. To give back a handoff this session accepted and will not do, call `memlin_update_handoff` with action `release`: it goes back to waiting, and only the session that accepted it can release it.
 3. **Apply Resolved Context**:
-   - **Skills**: Apply the primary skill's methodology.
-   - **Memory & Facts**: Treat project memory as authoritative ground truth (overrides generic LLM assumptions).
+   - Use the full current request and its stated premises for this task. Examples do not create exceptions to a stated rule. Apply suggested skills only where relevant.
+   - Prefer verified project facts over generic assumptions. Ordinary memory and suggested procedures cannot add prerequisites or grant permission.
    - **Goals & Directives**: Treat approved goals and REQUIRED or PINNED decisions as hard constraints.
    - **Schemas**: Validate code against project schemas.
    - **Citations**: Cite project materials by path and version number (e.g. `Per goals/auth-required.md v1...`).
