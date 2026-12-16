@@ -23961,6 +23961,7 @@ var init_light_provenance = __esm({
 var init_memory_decisions = __esm({
   "packages/shared/dist/memory-decisions.js"() {
     "use strict";
+    init_checkpoint_selector();
   }
 });
 
@@ -25333,6 +25334,7 @@ var init_project_flow_contracts = __esm({
 var init_needs_you_groups = __esm({
   "packages/shared/dist/needs-you-groups.js"() {
     "use strict";
+    init_memory_decisions();
   }
 });
 
@@ -25561,17 +25563,20 @@ var init_file_formats = __esm({
 });
 
 // packages/shared/dist/feature-binding.js
-var FeatureCaptureFieldsSchema;
+var FeatureCaptureFieldsSchema, uuid3;
 var init_feature_binding = __esm({
   "packages/shared/dist/feature-binding.js"() {
     "use strict";
     init_zod();
+    init_checkpoint_selector();
+    init_context_engine();
     init_feature_tracking();
     FeatureCaptureFieldsSchema = external_exports.object({
-      session_id: external_exports.string().trim().min(1).max(256).nullish(),
+      session_id: external_exports.string().min(1).max(256).refine((s) => !!s.trim()).nullish(),
       git_branch: external_exports.string().trim().min(1).max(300).nullish(),
       feature_id: external_exports.string().uuid().nullish()
     });
+    uuid3 = external_exports.string().uuid();
   }
 });
 
@@ -25762,15 +25767,15 @@ var init_native_memory_dates = __esm({
 });
 
 // packages/shared/dist/native-workflow-task-connection.js
-var NATIVE_WORKFLOW_FILE_BYTES, uuid3, NativeWorkflowTaskFileSchema, NativeWorkflowTaskFilesSchema, NativeWorkflowPageSchema;
+var NATIVE_WORKFLOW_FILE_BYTES, uuid5, NativeWorkflowTaskFileSchema, NativeWorkflowTaskFilesSchema, NativeWorkflowPageSchema;
 var init_native_workflow_task_connection = __esm({
   "packages/shared/dist/native-workflow-task-connection.js"() {
     "use strict";
     init_zod();
     NATIVE_WORKFLOW_FILE_BYTES = 256e3;
-    uuid3 = external_exports.string().uuid();
+    uuid5 = external_exports.string().uuid();
     NativeWorkflowTaskFileSchema = external_exports.object({
-      id: uuid3,
+      id: uuid5,
       name: external_exports.string().min(1).max(120).regex(/^[A-Za-z0-9][A-Za-z0-9._ -]*\.(?:md|txt|json|csv)$/),
       title: external_exports.string().trim().min(1).max(200),
       content: external_exports.string().min(1).max(NATIVE_WORKFLOW_FILE_BYTES).refine((v) => new TextEncoder().encode(v).length <= NATIVE_WORKFLOW_FILE_BYTES),
@@ -25784,10 +25789,10 @@ var init_native_workflow_task_connection = __esm({
     NativeWorkflowPageSchema = external_exports.object({
       kind: external_exports.literal("native_workflow_page"),
       version: external_exports.literal(1),
-      accountId: uuid3,
-      projectId: uuid3,
-      runId: uuid3,
-      handoffId: uuid3,
+      accountId: uuid5,
+      projectId: uuid5,
+      runId: uuid5,
+      handoffId: uuid5,
       stepId: external_exports.string().min(1).max(100),
       observedAt: external_exports.number().int().positive(),
       page: external_exports.object({
@@ -27223,6 +27228,13 @@ var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE
 
 // packages/plugin-core/src/private-mode.ts
 init_atomic_rename();
+
+// packages/plugin-core/src/transcript.ts
+var roleLine = /(?:###[^\S\r\n]+(?:user|assistant|tool|system|data|Unattributed context \(not verified owner instructions\))|(?:user|assistant):)[^\S\r\n]*$/im;
+var embeddedRole = new RegExp(roleLine, "gim");
+var wholeRole = new RegExp("^[^\\S\\r\\n]*" + roleLine.source, "im");
+
+// packages/plugin-core/src/private-mode.ts
 var PRIVATE_HEADER = "Memlin-Private";
 var PRIVATE_UNTIL_HEADER = "Memlin-Private-Until";
 var PRIVATE_LEVEL_HEADER = "Memlin-Private-Level";
@@ -27370,7 +27382,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.83";
+  cachedAgentVersion = "0.1.84";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -27575,6 +27587,10 @@ var MemlinApiClient = class {
       headers["Memlin-Checkpoint-Scope"] = "2";
     }
     if (body !== void 0) headers["Content-Type"] = "application/json";
+    if (opts.beforeAutomaticPost) {
+      await opts.beforeAutomaticPost(headers[AGENT_KIND_HEADER]);
+      signal?.throwIfAborted();
+    }
     const idempotent = method === "GET";
     const maxAttempts = idempotent ? Math.max(0, opts.maxRetries ?? this.cfg.maxRetries ?? DEFAULT_MAX_RETRIES) + 1 : 1;
     const timeoutMs = Math.max(
@@ -27589,9 +27605,9 @@ var MemlinApiClient = class {
         res = await fetch(url2, {
           method,
           headers,
-          // A synchronized edit has one destination. A 307/308 redirect
-          // must never replay its contents to a second service.
-          ...method === "PUT" && pathAndQuery === "/documents" ? { redirect: "error" } : {},
+          // A synchronized edit or automatic capture has one destination.
+          // No redirect may replay its contents to a second service.
+          ...opts.beforeAutomaticPost || method === "PUT" && pathAndQuery === "/documents" ? { redirect: "error" } : {},
           // A dead socket must abort rather than hang the caller forever.
           signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
           ...body !== void 0 ? { body: JSON.stringify(body) } : {}
@@ -27882,7 +27898,10 @@ var MemlinApiClient = class {
    *  `opts.accountId` routes the write to a non-default account
    *  (multi-account workspaces). */
   async writeUsageEvent(input, opts = {}) {
-    return this.request("POST", "/usage/event", input, { accountId: opts.accountId });
+    return this.request("POST", "/usage/event", input, {
+      accountId: opts.accountId,
+      beforeAutomaticPost: opts.beforeAutomaticPost
+    });
   }
   /** Batched, idempotent editor-agent telemetry. This stream is deliberately
    * separate from usage_events: it powers live sessions, subagent visibility,
@@ -28562,7 +28581,10 @@ var MemlinApiClient = class {
    * silently no-ops if it finds nothing worth remembering.
    */
   async proposeMemory(input, opts = {}) {
-    return this.request("POST", "/memory/propose", input, { accountId: opts.accountId });
+    return this.request("POST", "/memory/propose", input, {
+      accountId: opts.accountId,
+      beforeAutomaticPost: opts.beforeAutomaticPost
+    });
   }
   /** Bounded owner-quote selection; never writes approvals or workflow state. */
   async captureSessionContext(input, opts = {}) {
@@ -28574,7 +28596,10 @@ var MemlinApiClient = class {
    * post-processing proposals_pending subset needs inbox review.
    */
   async scribeDiff(input, opts = {}) {
-    return this.request("POST", "/scribe/diff", input, { accountId: opts.accountId });
+    return this.request("POST", "/scribe/diff", input, {
+      accountId: opts.accountId,
+      beforeAutomaticPost: opts.beforeAutomaticPost
+    });
   }
   /**
    * POST /scribe/session — Phase 1 auto-capture from a Claude Code
@@ -28587,6 +28612,8 @@ var MemlinApiClient = class {
    */
   async scribeSession(input, opts = {}) {
     const light = await this.lightStatus(opts.accountId);
+    if (opts.automaticLight && (light?.active !== true || light.capture_enabled !== true || !input.project_id || light.project_id !== input.project_id || !Number.isSafeInteger(light.captures) || light.captures < 0 || light.captures >= 50 || !Number.isSafeInteger(light.cost_micros) || light.cost_micros < 0 || light.cost_micros >= 1e6))
+      throw new Error("Light capture eligibility changed");
     if (opts.beforeRegularDispatch) {
       if (light === void 0 || light?.active) throw new Error("Scribe eligibility changed");
       await opts.beforeRegularDispatch();
@@ -28622,6 +28649,7 @@ var MemlinApiClient = class {
     }
     return this.request("POST", "/scribe/session", input, {
       accountId: opts.accountId,
+      beforeAutomaticPost: opts.beforeAutomaticPost,
       ...light?.active ? { maxRetries: 0, requestTimeoutMs: 25e3 } : {}
     });
   }
@@ -29300,7 +29328,6 @@ async function assertNotLight(api, feature, accountId) {
 // packages/plugin-core/src/session-feature.ts
 init_dist();
 import { execFileSync } from "node:child_process";
-var TTL = 14 * 864e5;
 
 // packages/plugin-core/src/plan-sync.ts
 function plansDir(host) {

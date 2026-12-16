@@ -16,7 +16,10 @@ plugin has no monorepo or `node_modules` dependency.
 `PreInvocation` performs the initial best-effort project/plan sync and injects
 an ephemeral status note. `PreToolUse` maps Memlin guardrails to Antigravity's
 native allow/deny/ask response. `PostToolUse` records a throttled heartbeat.
-`Stop` runs best-effort memory/session scribing. Every hook fails open.
+Session hooks leave the host’s permission lists unchanged. Native `Stop`
+events cannot prove which answer completed, so they leave conversation
+recovery incomplete. On a fresh owner request, a verified project can still
+supply its standing rules. Earlier work remains on hold.
 
 Antigravity does not include tool arguments in its documented `PostToolUse`
 payload, so this adapter does not guess at commit or changed-file details.
