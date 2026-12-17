@@ -225,10 +225,10 @@ var init_util = __esm({
           return obj[e];
         });
       };
-      util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object3) => {
+      util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object4) => {
         const keys = [];
-        for (const key2 in object3) {
-          if (Object.prototype.hasOwnProperty.call(object3, key2)) {
+        for (const key2 in object4) {
+          if (Object.prototype.hasOwnProperty.call(object4, key2)) {
             keys.push(key2);
           }
         }
@@ -603,8 +603,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data: data2, path: path35, errorMaps, issueData } = params;
-      const fullPath = [...path35, ...issueData.path || []];
+      const { data: data2, path: path36, errorMaps, issueData } = params;
+      const fullPath = [...path36, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -912,11 +912,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path35, key2) {
+      constructor(parent, value, path36, key2) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path35;
+        this._path = path36;
         this._key = key2;
       }
       get path() {
@@ -4741,19 +4741,19 @@ var init_context_engine = __esm({
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref: ref2, path: path35, location }) => {
+      references.forEach(({ ref: ref2, path: path36, location }) => {
         const identity = contextReferenceIdentityKey(ref2);
         const prior = seen.get(identity);
         if (prior && prior.revision !== ref2.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path35,
+            path: path36,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path35,
+            path: path36,
             message: `duplicate linked context ${identity}`
           });
         }
@@ -5067,11 +5067,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref: ref2, path: path35 } of references) {
+        for (const { ref: ref2, path: path36 } of references) {
           if (!contextKeys.has(contextReferenceKey(ref2))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path35,
+              path: path36,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -5516,9 +5516,9 @@ var require_common = __commonJS({
       }
       return target;
     }
-    function repeat(string4, count2) {
+    function repeat(string4, count3) {
       var result = "", cycle;
-      for (cycle = 0; cycle < count2; cycle += 1) {
+      for (cycle = 0; cycle < count3; cycle += 1) {
         result += string4;
       }
       return result;
@@ -5840,8 +5840,8 @@ var require_null = __commonJS({
     function constructYamlNull() {
       return null;
     }
-    function isNull(object3) {
-      return object3 === null;
+    function isNull(object4) {
+      return object4 === null;
     }
     module2.exports = new Type("tag:yaml.org,2002:null", {
       kind: "scalar",
@@ -5880,8 +5880,8 @@ var require_bool = __commonJS({
     function constructYamlBoolean(data2) {
       return data2 === "true" || data2 === "True" || data2 === "TRUE";
     }
-    function isBoolean(object3) {
-      return Object.prototype.toString.call(object3) === "[object Boolean]";
+    function isBoolean(object4) {
+      return Object.prototype.toString.call(object4) === "[object Boolean]";
     }
     module2.exports = new Type("tag:yaml.org,2002:bool", {
       kind: "scalar",
@@ -5889,14 +5889,14 @@ var require_bool = __commonJS({
       construct: constructYamlBoolean,
       predicate: isBoolean,
       represent: {
-        lowercase: function(object3) {
-          return object3 ? "true" : "false";
+        lowercase: function(object4) {
+          return object4 ? "true" : "false";
         },
-        uppercase: function(object3) {
-          return object3 ? "TRUE" : "FALSE";
+        uppercase: function(object4) {
+          return object4 ? "TRUE" : "FALSE";
         },
-        camelcase: function(object3) {
-          return object3 ? "True" : "False";
+        camelcase: function(object4) {
+          return object4 ? "True" : "False";
         }
       },
       defaultStyle: "lowercase"
@@ -6003,8 +6003,8 @@ var require_int = __commonJS({
       }
       return sign * parseInt(value, 10);
     }
-    function isInteger(object3) {
-      return Object.prototype.toString.call(object3) === "[object Number]" && (object3 % 1 === 0 && !common2.isNegativeZero(object3));
+    function isInteger(object4) {
+      return Object.prototype.toString.call(object4) === "[object Number]" && (object4 % 1 === 0 && !common2.isNegativeZero(object4));
     }
     module2.exports = new Type("tag:yaml.org,2002:int", {
       kind: "scalar",
@@ -6083,9 +6083,9 @@ var require_float = __commonJS({
       return sign * parseFloat(value, 10);
     }
     var SCIENTIFIC_WITHOUT_DOT = /^[-+]?[0-9]+e/;
-    function representYamlFloat(object3, style) {
+    function representYamlFloat(object4, style) {
       var res;
-      if (isNaN(object3)) {
+      if (isNaN(object4)) {
         switch (style) {
           case "lowercase":
             return ".nan";
@@ -6094,7 +6094,7 @@ var require_float = __commonJS({
           case "camelcase":
             return ".NaN";
         }
-      } else if (Number.POSITIVE_INFINITY === object3) {
+      } else if (Number.POSITIVE_INFINITY === object4) {
         switch (style) {
           case "lowercase":
             return ".inf";
@@ -6103,7 +6103,7 @@ var require_float = __commonJS({
           case "camelcase":
             return ".Inf";
         }
-      } else if (Number.NEGATIVE_INFINITY === object3) {
+      } else if (Number.NEGATIVE_INFINITY === object4) {
         switch (style) {
           case "lowercase":
             return "-.inf";
@@ -6112,14 +6112,14 @@ var require_float = __commonJS({
           case "camelcase":
             return "-.Inf";
         }
-      } else if (common2.isNegativeZero(object3)) {
+      } else if (common2.isNegativeZero(object4)) {
         return "-0.0";
       }
-      res = object3.toString(10);
+      res = object4.toString(10);
       return SCIENTIFIC_WITHOUT_DOT.test(res) ? res.replace("e", ".e") : res;
     }
-    function isFloat(object3) {
-      return Object.prototype.toString.call(object3) === "[object Number]" && (object3 % 1 !== 0 || common2.isNegativeZero(object3));
+    function isFloat(object4) {
+      return Object.prototype.toString.call(object4) === "[object Number]" && (object4 % 1 !== 0 || common2.isNegativeZero(object4));
     }
     module2.exports = new Type("tag:yaml.org,2002:float", {
       kind: "scalar",
@@ -6212,8 +6212,8 @@ var require_timestamp = __commonJS({
       if (delta) date5.setTime(date5.getTime() - delta);
       return date5;
     }
-    function representYamlTimestamp(object3) {
-      return object3.toISOString();
+    function representYamlTimestamp(object4) {
+      return object4.toISOString();
     }
     module2.exports = new Type("tag:yaml.org,2002:timestamp", {
       kind: "scalar",
@@ -6290,8 +6290,8 @@ var require_binary = __commonJS({
       }
       return result;
     }
-    function representYamlBinary(object3) {
-      var result = "", bits = 0, idx, tail, max = object3.length, map2 = BASE64_MAP;
+    function representYamlBinary(object4) {
+      var result = "", bits = 0, idx, tail, max = object4.length, map2 = BASE64_MAP;
       for (idx = 0; idx < max; idx++) {
         if (idx % 3 === 0 && idx) {
           result += map2[bits >> 18 & 63];
@@ -6299,7 +6299,7 @@ var require_binary = __commonJS({
           result += map2[bits >> 6 & 63];
           result += map2[bits & 63];
         }
-        bits = (bits << 8) + object3[idx];
+        bits = (bits << 8) + object4[idx];
       }
       tail = max % 3;
       if (tail === 0) {
@@ -6320,8 +6320,8 @@ var require_binary = __commonJS({
       }
       return result;
     }
-    function isBinary(object3) {
-      return NodeBuffer && NodeBuffer.isBuffer(object3);
+    function isBinary(object4) {
+      return NodeBuffer && NodeBuffer.isBuffer(object4);
     }
     module2.exports = new Type("tag:yaml.org,2002:binary", {
       kind: "scalar",
@@ -6342,9 +6342,9 @@ var require_omap = __commonJS({
     var _toString = Object.prototype.toString;
     function resolveYamlOmap(data2) {
       if (data2 === null) return true;
-      var objectKeys = [], index, length, pair, pairKey, pairHasKey, object3 = data2;
-      for (index = 0, length = object3.length; index < length; index += 1) {
-        pair = object3[index];
+      var objectKeys = [], index, length, pair, pairKey, pairHasKey, object4 = data2;
+      for (index = 0, length = object4.length; index < length; index += 1) {
+        pair = object4[index];
         pairHasKey = false;
         if (_toString.call(pair) !== "[object Object]") return false;
         for (pairKey in pair) {
@@ -6378,10 +6378,10 @@ var require_pairs = __commonJS({
     var _toString = Object.prototype.toString;
     function resolveYamlPairs(data2) {
       if (data2 === null) return true;
-      var index, length, pair, keys, result, object3 = data2;
-      result = new Array(object3.length);
-      for (index = 0, length = object3.length; index < length; index += 1) {
-        pair = object3[index];
+      var index, length, pair, keys, result, object4 = data2;
+      result = new Array(object4.length);
+      for (index = 0, length = object4.length; index < length; index += 1) {
+        pair = object4[index];
         if (_toString.call(pair) !== "[object Object]") return false;
         keys = Object.keys(pair);
         if (keys.length !== 1) return false;
@@ -6391,10 +6391,10 @@ var require_pairs = __commonJS({
     }
     function constructYamlPairs(data2) {
       if (data2 === null) return [];
-      var index, length, pair, keys, result, object3 = data2;
-      result = new Array(object3.length);
-      for (index = 0, length = object3.length; index < length; index += 1) {
-        pair = object3[index];
+      var index, length, pair, keys, result, object4 = data2;
+      result = new Array(object4.length);
+      for (index = 0, length = object4.length; index < length; index += 1) {
+        pair = object4[index];
         keys = Object.keys(pair);
         result[index] = [keys[0], pair[keys[0]]];
       }
@@ -6416,10 +6416,10 @@ var require_set = __commonJS({
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
     function resolveYamlSet(data2) {
       if (data2 === null) return true;
-      var key2, object3 = data2;
-      for (key2 in object3) {
-        if (_hasOwnProperty.call(object3, key2)) {
-          if (object3[key2] !== null) return false;
+      var key2, object4 = data2;
+      for (key2 in object4) {
+        if (_hasOwnProperty.call(object4, key2)) {
+          if (object4[key2] !== null) return false;
         }
       }
       return true;
@@ -6472,8 +6472,8 @@ var require_undefined = __commonJS({
     function representJavascriptUndefined() {
       return "";
     }
-    function isUndefined(object3) {
-      return typeof object3 === "undefined";
+    function isUndefined(object4) {
+      return typeof object4 === "undefined";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/undefined", {
       kind: "scalar",
@@ -6509,15 +6509,15 @@ var require_regexp = __commonJS({
       }
       return new RegExp(regexp, modifiers);
     }
-    function representJavascriptRegExp(object3) {
-      var result = "/" + object3.source + "/";
-      if (object3.global) result += "g";
-      if (object3.multiline) result += "m";
-      if (object3.ignoreCase) result += "i";
+    function representJavascriptRegExp(object4) {
+      var result = "/" + object4.source + "/";
+      if (object4.global) result += "g";
+      if (object4.multiline) result += "m";
+      if (object4.ignoreCase) result += "i";
       return result;
     }
-    function isRegExp(object3) {
-      return Object.prototype.toString.call(object3) === "[object RegExp]";
+    function isRegExp(object4) {
+      return Object.prototype.toString.call(object4) === "[object RegExp]";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/regexp", {
       kind: "scalar",
@@ -6568,11 +6568,11 @@ var require_function = __commonJS({
       }
       return new Function(params, "return " + source.slice(body[0], body[1]));
     }
-    function representJavascriptFunction(object3) {
-      return object3.toString();
+    function representJavascriptFunction(object4) {
+      return object4.toString();
     }
-    function isFunction(object3) {
-      return Object.prototype.toString.call(object3) === "[object Function]";
+    function isFunction(object4) {
+      return Object.prototype.toString.call(object4) === "[object Function]";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/function", {
       kind: "scalar",
@@ -6680,16 +6680,16 @@ var require_loader = __commonJS({
         (c - 65536 & 1023) + 56320
       );
     }
-    function setProperty(object3, key2, value) {
+    function setProperty(object4, key2, value) {
       if (key2 === "__proto__") {
-        Object.defineProperty(object3, key2, {
+        Object.defineProperty(object4, key2, {
           configurable: true,
           enumerable: true,
           writable: true,
           value
         });
       } else {
-        object3[key2] = value;
+        object4[key2] = value;
       }
     }
     var simpleEscapeCheck = new Array(256);
@@ -6900,11 +6900,11 @@ var require_loader = __commonJS({
       }
       return false;
     }
-    function writeFoldedLines(state, count2) {
-      if (count2 === 1) {
+    function writeFoldedLines(state, count3) {
+      if (count3 === 1) {
         state.result += " ";
-      } else if (count2 > 1) {
-        state.result += common2.repeat("\n", count2 - 1);
+      } else if (count3 > 1) {
+        state.result += common2.repeat("\n", count3 - 1);
       }
     }
     function readPlainScalar(state, nodeIndent, withinFlowCollection) {
@@ -7904,7 +7904,7 @@ var require_dumper = __commonJS({
       var hasFoldableLine = false;
       var shouldTrackWidth = lineWidth !== -1;
       var previousLineBreak = -1;
-      var plain = isPlainSafeFirst(string4.charCodeAt(0)) && !isWhitespace(string4.charCodeAt(string4.length - 1));
+      var plain2 = isPlainSafeFirst(string4.charCodeAt(0)) && !isWhitespace(string4.charCodeAt(string4.length - 1));
       if (singleLineOnly) {
         for (i = 0; i < string4.length; i++) {
           char = string4.charCodeAt(i);
@@ -7912,7 +7912,7 @@ var require_dumper = __commonJS({
             return STYLE_DOUBLE;
           }
           prev_char = i > 0 ? string4.charCodeAt(i - 1) : null;
-          plain = plain && isPlainSafe(char, prev_char);
+          plain2 = plain2 && isPlainSafe(char, prev_char);
         }
       } else {
         for (i = 0; i < string4.length; i++) {
@@ -7928,12 +7928,12 @@ var require_dumper = __commonJS({
             return STYLE_DOUBLE;
           }
           prev_char = i > 0 ? string4.charCodeAt(i - 1) : null;
-          plain = plain && isPlainSafe(char, prev_char);
+          plain2 = plain2 && isPlainSafe(char, prev_char);
         }
         hasFoldableLine = hasFoldableLine || shouldTrackWidth && (i - previousLineBreak - 1 > lineWidth && string4[previousLineBreak + 1] !== " ");
       }
       if (!hasLineBreak && !hasFoldableLine) {
-        return plain && !testAmbiguousType(string4) ? STYLE_PLAIN : STYLE_SINGLE;
+        return plain2 && !testAmbiguousType(string4) ? STYLE_PLAIN : STYLE_SINGLE;
       }
       if (indentPerLevel > 9 && needIndentIndicator(string4)) {
         return STYLE_DOUBLE;
@@ -8041,10 +8041,10 @@ var require_dumper = __commonJS({
       }
       return result;
     }
-    function writeFlowSequence(state, level, object3) {
+    function writeFlowSequence(state, level, object4) {
       var _result = "", _tag = state.tag, index, length;
-      for (index = 0, length = object3.length; index < length; index += 1) {
-        if (writeNode(state, level, object3[index], false, false)) {
+      for (index = 0, length = object4.length; index < length; index += 1) {
+        if (writeNode(state, level, object4[index], false, false)) {
           if (index !== 0) _result += "," + (!state.condenseFlow ? " " : "");
           _result += state.dump;
         }
@@ -8052,10 +8052,10 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = "[" + _result + "]";
     }
-    function writeBlockSequence(state, level, object3, compact) {
+    function writeBlockSequence(state, level, object4, compact) {
       var _result = "", _tag = state.tag, index, length;
-      for (index = 0, length = object3.length; index < length; index += 1) {
-        if (writeNode(state, level + 1, object3[index], true, true)) {
+      for (index = 0, length = object4.length; index < length; index += 1) {
+        if (writeNode(state, level + 1, object4[index], true, true)) {
           if (!compact || index !== 0) {
             _result += generateNextLine(state, level);
           }
@@ -8070,14 +8070,14 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = _result || "[]";
     }
-    function writeFlowMapping(state, level, object3) {
-      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object3), index, length, objectKey, objectValue, pairBuffer;
+    function writeFlowMapping(state, level, object4) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object4), index, length, objectKey, objectValue, pairBuffer;
       for (index = 0, length = objectKeyList.length; index < length; index += 1) {
         pairBuffer = "";
         if (index !== 0) pairBuffer += ", ";
         if (state.condenseFlow) pairBuffer += '"';
         objectKey = objectKeyList[index];
-        objectValue = object3[objectKey];
+        objectValue = object4[objectKey];
         if (!writeNode(state, level, objectKey, false, false)) {
           continue;
         }
@@ -8092,8 +8092,8 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = "{" + _result + "}";
     }
-    function writeBlockMapping(state, level, object3, compact) {
-      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object3), index, length, objectKey, objectValue, explicitPair, pairBuffer;
+    function writeBlockMapping(state, level, object4, compact) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object4), index, length, objectKey, objectValue, explicitPair, pairBuffer;
       if (state.sortKeys === true) {
         objectKeyList.sort();
       } else if (typeof state.sortKeys === "function") {
@@ -8107,7 +8107,7 @@ var require_dumper = __commonJS({
           pairBuffer += generateNextLine(state, level);
         }
         objectKey = objectKeyList[index];
-        objectValue = object3[objectKey];
+        objectValue = object4[objectKey];
         if (!writeNode(state, level + 1, objectKey, true, true, true)) {
           continue;
         }
@@ -8137,19 +8137,19 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = _result || "{}";
     }
-    function detectType(state, object3, explicit) {
+    function detectType(state, object4, explicit) {
       var _result, typeList, index, length, type, style;
       typeList = explicit ? state.explicitTypes : state.implicitTypes;
       for (index = 0, length = typeList.length; index < length; index += 1) {
         type = typeList[index];
-        if ((type.instanceOf || type.predicate) && (!type.instanceOf || typeof object3 === "object" && object3 instanceof type.instanceOf) && (!type.predicate || type.predicate(object3))) {
+        if ((type.instanceOf || type.predicate) && (!type.instanceOf || typeof object4 === "object" && object4 instanceof type.instanceOf) && (!type.predicate || type.predicate(object4))) {
           state.tag = explicit ? type.tag : "?";
           if (type.represent) {
             style = state.styleMap[type.tag] || type.defaultStyle;
             if (_toString.call(type.represent) === "[object Function]") {
-              _result = type.represent(object3, style);
+              _result = type.represent(object4, style);
             } else if (_hasOwnProperty.call(type.represent, style)) {
-              _result = type.represent[style](object3, style);
+              _result = type.represent[style](object4, style);
             } else {
               throw new YAMLException("!<" + type.tag + '> tag resolver accepts not "' + style + '" style');
             }
@@ -8160,11 +8160,11 @@ var require_dumper = __commonJS({
       }
       return false;
     }
-    function writeNode(state, level, object3, block, compact, iskey) {
+    function writeNode(state, level, object4, block, compact, iskey) {
       state.tag = null;
-      state.dump = object3;
-      if (!detectType(state, object3, false)) {
-        detectType(state, object3, true);
+      state.dump = object4;
+      if (!detectType(state, object4, false)) {
+        detectType(state, object4, true);
       }
       var type = _toString.call(state.dump);
       if (block) {
@@ -8172,7 +8172,7 @@ var require_dumper = __commonJS({
       }
       var objectOrArray = type === "[object Object]" || type === "[object Array]", duplicateIndex, duplicate;
       if (objectOrArray) {
-        duplicateIndex = state.duplicates.indexOf(object3);
+        duplicateIndex = state.duplicates.indexOf(object4);
         duplicate = duplicateIndex !== -1;
       }
       if (state.tag !== null && state.tag !== "?" || duplicate || state.indent !== 2 && level > 0) {
@@ -8223,32 +8223,32 @@ var require_dumper = __commonJS({
       }
       return true;
     }
-    function getDuplicateReferences(object3, state) {
+    function getDuplicateReferences(object4, state) {
       var objects = [], duplicatesIndexes = [], index, length;
-      inspectNode(object3, objects, duplicatesIndexes);
+      inspectNode(object4, objects, duplicatesIndexes);
       for (index = 0, length = duplicatesIndexes.length; index < length; index += 1) {
         state.duplicates.push(objects[duplicatesIndexes[index]]);
       }
       state.usedDuplicates = new Array(length);
     }
-    function inspectNode(object3, objects, duplicatesIndexes) {
+    function inspectNode(object4, objects, duplicatesIndexes) {
       var objectKeyList, index, length;
-      if (object3 !== null && typeof object3 === "object") {
-        index = objects.indexOf(object3);
+      if (object4 !== null && typeof object4 === "object") {
+        index = objects.indexOf(object4);
         if (index !== -1) {
           if (duplicatesIndexes.indexOf(index) === -1) {
             duplicatesIndexes.push(index);
           }
         } else {
-          objects.push(object3);
-          if (Array.isArray(object3)) {
-            for (index = 0, length = object3.length; index < length; index += 1) {
-              inspectNode(object3[index], objects, duplicatesIndexes);
+          objects.push(object4);
+          if (Array.isArray(object4)) {
+            for (index = 0, length = object4.length; index < length; index += 1) {
+              inspectNode(object4[index], objects, duplicatesIndexes);
             }
           } else {
-            objectKeyList = Object.keys(object3);
+            objectKeyList = Object.keys(object4);
             for (index = 0, length = objectKeyList.length; index < length; index += 1) {
-              inspectNode(object3[objectKeyList[index]], objects, duplicatesIndexes);
+              inspectNode(object4[objectKeyList[index]], objects, duplicatesIndexes);
             }
           }
         }
@@ -9567,11 +9567,19 @@ function isSessionCancellation(task) {
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
 }
-var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
+function needsSessionRecall(task) {
+  const text2 = task.trim();
+  return isReferenceOnlyTurn(text2) || FOLLOW_UP_STATUS.test(text2) || FOLLOW_UP_ALL.test(text2) || FOLLOW_UP_IF_OPEN.test(text2) || FOLLOW_UP_STOPPED.test(text2);
+}
+var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, FOLLOW_UP_STOPPED, REFERENCE_ONLY_TURN_PATTERNS;
 var init_owner_turns = __esm({
   "packages/shared/dist/owner-turns.js"() {
     "use strict";
     STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we (?:doing|looking)|is it going|much longer|close are we)|can I get (?:an |a status )?update)(?: please)?\s*[?.!]*$/i;
+    FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
+    FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
+    FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
+    FOLLOW_UP_STOPPED = /^why (?:did you (?:stop|pause)|have you (?:stopped|paused))(?: (?:if|when|while) (?:it|they|the (?:task|work|incident|issues?)) (?:is|are|remains?) (?:still )?open)?[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(?:(?:yes|ok|okay)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?resume(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
@@ -9659,7 +9667,7 @@ function isSessionConstraintTurn(message) {
 function isDependentOwnerTurn(message) {
   const text2 = message.trim();
   const body = text2.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
-  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || isReferenceOnlyTurn(body);
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || needsSessionRecall(body);
 }
 function hasConfirmedObjective(previous) {
   return !!previous?.objective && !previous.uncertain && !previous.pending_overflow && !previous.pending_messages.length;
@@ -9745,8 +9753,8 @@ function parseSessionContextSelection(raw, input) {
     throw new Error("constraint cannot change the objective");
   if (proposal.action === "replace" && (isDependentOwnerTurn(selected) || isDependentOwnerTurn(proposal.quote)))
     throw new Error("a reference or constraint cannot change the objective");
-  const direct = input.short_corrections && explicitSessionConstraint(input.user_message, input.previous);
-  if (direct && proposal.action === "retain" && !proposal.corrections.length) return direct;
+  const direct2 = input.short_corrections && explicitSessionConstraint(input.user_message, input.previous);
+  if (direct2 && proposal.action === "retain" && !proposal.corrections.length) return direct2;
   if (WITHDRAW_CORRECTION.test(input.user_message.trim()) && (proposal.action !== "retain" || proposal.corrections.length || proposal.quote || proposal.quote_source !== void 0))
     throw new Error("withdrawal cannot change the objective or introduce corrections");
   if (typeof proposal.quote_source === "number" && WITHDRAW_CORRECTION.test(messageAt(proposal.quote_source)?.trim() ?? ""))
@@ -10483,19 +10491,19 @@ function floatSafeRemainder2(val, step) {
   const stepInt = Number.parseInt(step.toFixed(decCount).replace(".", ""));
   return valInt % stepInt / 10 ** decCount;
 }
-function defineLazy(object3, key2, getter) {
+function defineLazy(object4, key2, getter) {
   const set2 = false;
-  Object.defineProperty(object3, key2, {
+  Object.defineProperty(object4, key2, {
     get() {
       if (!set2) {
         const value = getter();
-        object3[key2] = value;
+        object4[key2] = value;
         return value;
       }
       throw new Error("cached value already set");
     },
     set(v) {
-      Object.defineProperty(object3, key2, {
+      Object.defineProperty(object4, key2, {
         value: v
         // configurable: true,
       });
@@ -10511,10 +10519,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path35) {
-  if (!path35)
+function getElementAtPath(obj, path36) {
+  if (!path36)
     return obj;
-  return path35.reduce((acc, key2) => acc?.[key2], obj);
+  return path36.reduce((acc, key2) => acc?.[key2], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -10616,9 +10624,9 @@ function createTransparentProxy(getter) {
       target ?? (target = getter());
       return Reflect.getOwnPropertyDescriptor(target, prop);
     },
-    defineProperty(_, prop, descriptor) {
+    defineProperty(_, prop, descriptor2) {
       target ?? (target = getter());
-      return Reflect.defineProperty(target, prop, descriptor);
+      return Reflect.defineProperty(target, prop, descriptor2);
     }
   });
 }
@@ -10763,11 +10771,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path35, issues) {
+function prefixIssues(path36, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path35);
+    iss.path.unshift(path36);
     return iss;
   });
 }
@@ -10956,7 +10964,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path35 = []) => {
+  const processError = (error41, path36 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -10966,7 +10974,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path35, ...issue2.path];
+        const fullpath = [...path36, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10996,9 +11004,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path35) {
+function toDotPath(path36) {
   const segs = [];
-  for (const seg of path35) {
+  for (const seg of path36) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -11172,13 +11180,13 @@ function time(args) {
   return new RegExp(`^${timeSource(args)}$`);
 }
 function datetime(args) {
-  const time3 = timeSource({ precision: args.precision });
+  const time4 = timeSource({ precision: args.precision });
   const opts = ["Z"];
   if (args.local)
     opts.push("");
   if (args.offset)
     opts.push(`([+-]\\d{2}:\\d{2})`);
-  const timeRegex2 = `${time3}(?:${opts.join("|")})`;
+  const timeRegex2 = `${time4}(?:${opts.join("|")})`;
   return new RegExp(`^${dateSource}T(?:${timeRegex2})$`);
 }
 var cuid, cuid2, ulid, xid, ksuid, nanoid, duration, extendedDuration, guid, uuid, uuid4, uuid6, uuid7, email, html5Email, rfc5322Email, unicodeEmail, browserEmail, _emoji, ipv4, ipv6, cidrv4, cidrv6, base64, base64url, hostname, domain, e164, dateSource, date, string, bigint, integer, number, boolean, _null, _undefined, lowercase, uppercase;
@@ -13718,8 +13726,8 @@ var init_az = __esm({
 });
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/locales/be.js
-function getBelarusianPlural(count2, one, few, many) {
-  const absCount = Math.abs(count2);
+function getBelarusianPlural(count3, one, few, many) {
+  const absCount = Math.abs(count3);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -17020,8 +17028,8 @@ var init_pt = __esm({
 });
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/locales/ru.js
-function getRussianPlural(count2, one, few, many) {
-  const absCount = Math.abs(count2);
+function getRussianPlural(count3, one, few, many) {
+  const absCount = Math.abs(count3);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -20139,8 +20147,8 @@ var init_to_json_schema = __esm({
           // uri: _params?.uri ?? ((id) => `${id}`),
           external: _params?.external ?? void 0
         };
-        const root = this.seen.get(schema);
-        if (!root)
+        const root2 = this.seen.get(schema);
+        if (!root2)
           throw new Error("Unprocessed schema. This is a bug in Zod.");
         const makeURI = (entry) => {
           const defsSegment = this.target === "draft-2020-12" ? "$defs" : "definitions";
@@ -20154,7 +20162,7 @@ var init_to_json_schema = __esm({
             entry[1].defId = id;
             return { defId: id, ref: `${uriGenerator("__shared")}#/${defsSegment}/${id}` };
           }
-          if (entry[1] === root) {
+          if (entry[1] === root2) {
             return { ref: "#" };
           }
           const uriPrefix = `#`;
@@ -20260,7 +20268,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
             throw new Error("Schema is missing an `id` property");
           result.$id = params.external.uri(id);
         }
-        Object.assign(result, root.def);
+        Object.assign(result, root2.def);
         const defs = params.external?.defs ?? {};
         for (const entry of this.seen.entries()) {
           const seen = entry[1];
@@ -25687,10 +25695,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path35 }) => {
+    targets.forEach(({ target, path: path36 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path35,
+          path: path36,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -25720,7 +25728,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path35, pathBounds) => {
+  const visit = (stageId, path36, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -25736,7 +25744,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path35, stageId];
+      const currentPath = [...path36, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -25783,18 +25791,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path35) {
-  if (path35.startsWith("/") || path35.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path35) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path35)) {
+function validateRelativePackPath(path36) {
+  if (path36.startsWith("/") || path36.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path36) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path36)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path35)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path35)) return "encoded path traversal is not allowed";
-  if (path35.includes("\\")) return "path must use forward slashes";
-  if (path35.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path36)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path36)) return "encoded path traversal is not allowed";
+  if (path36.includes("\\")) return "path must use forward slashes";
+  if (path36.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path35.split("/").some((segment) => segment.length === 0)) {
+  if (path36.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -25841,22 +25849,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path35 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path36 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path35,
+          path: path36,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path35,
+          path: path36,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path35,
+          path: path36,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -26906,8 +26914,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path35) => !path35.startsWith("/") && !path35.includes("\\") && !path35.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path35),
+      (path36) => !path36.startsWith("/") && !path36.includes("\\") && !path36.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path36),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -27386,9 +27394,9 @@ async function companionStatus(opts = {}) {
     opts
   );
   if (!status) return null;
-  const count2 = status.registered_workspace_count;
-  if (status.workspaces_omitted !== void 0 || count2 !== void 0) {
-    if (!brief || status.workspaces_omitted !== true || !Array.isArray(status.workspaces) || status.workspaces.length !== 0 || typeof count2 !== "number" || !Number.isSafeInteger(count2) || count2 < 0) {
+  const count3 = status.registered_workspace_count;
+  if (status.workspaces_omitted !== void 0 || count3 !== void 0) {
+    if (!brief || status.workspaces_omitted !== true || !Array.isArray(status.workspaces) || status.workspaces.length !== 0 || typeof count3 !== "number" || !Number.isSafeInteger(count3) || count3 < 0) {
       return null;
     }
   }
@@ -27544,11 +27552,11 @@ __export(workspace_binding_exports, {
 import { randomUUID as randomUUID6 } from "node:crypto";
 import { constants as constants3, promises as fs8 } from "node:fs";
 import os10 from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 async function homeDirectories() {
   const home = os10.homedir();
   if (!home) return [];
-  const resolved = path12.resolve(home);
+  const resolved = path13.resolve(home);
   const real = await fs8.realpath(resolved).catch(() => resolved);
   return real === resolved ? [resolved] : [resolved, real];
 }
@@ -27557,7 +27565,7 @@ function coversHome(dir, homes) {
 }
 async function isTooBroadForWorkspaceBinding(dir) {
   const homes = await homeDirectories();
-  const resolved = path12.resolve(dir);
+  const resolved = path13.resolve(dir);
   const real = await fs8.realpath(resolved).catch(() => resolved);
   return coversHome(resolved, homes) || coversHome(real, homes);
 }
@@ -27566,13 +27574,13 @@ async function findIgnoredBroadWorkspaceBinding() {
   for (const home of homes) {
     let dir = home;
     for (let i = 0; i < 64; i++) {
-      const candidate2 = path12.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
+      const candidate2 = path13.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
       try {
         const parsed = JSON.parse(await fs8.readFile(candidate2, "utf8"));
         if (typeof parsed.account_id === "string" && parsed.account_id) return candidate2;
       } catch {
       }
-      const parent = path12.dirname(dir);
+      const parent = path13.dirname(dir);
       if (parent === dir) break;
       dir = parent;
     }
@@ -27583,12 +27591,12 @@ function validBindingId(id) {
   return typeof id === "string" && id.length > 0 && id === id.trim() && !/[\x00-\x1F\x7F]/.test(id);
 }
 async function walkForWorkspaceBinding(startDir) {
-  let dir = path12.resolve(startDir);
+  let dir = path13.resolve(startDir);
   const homes = await homeDirectories();
   for (let i = 0; i < 64; i++) {
     if (coversHome(dir, homes)) return null;
-    const candidate2 = path12.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
-    const folder2 = path12.dirname(candidate2);
+    const candidate2 = path13.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
+    const folder2 = path13.dirname(candidate2);
     const before = await fs8.lstat(folder2).catch((error40) => {
       if (isFileNotFound(error40)) return null;
       throw new WorkspaceLinkError();
@@ -27619,7 +27627,7 @@ async function walkForWorkspaceBinding(startDir) {
         };
       }
     }
-    const parent = path12.dirname(dir);
+    const parent = path13.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
@@ -27657,8 +27665,8 @@ async function readSmallRegularFile(file2) {
   }
 }
 function containedBy(parent, child) {
-  const relative = path12.relative(parent, child);
-  return relative === "" || relative !== ".." && !relative.startsWith(`..${path12.sep}`) && !path12.isAbsolute(relative);
+  const relative = path13.relative(parent, child);
+  return relative === "" || relative !== ".." && !relative.startsWith(`..${path13.sep}`) && !path13.isAbsolute(relative);
 }
 async function canonicalSafeDirectory(candidate2) {
   try {
@@ -27683,7 +27691,7 @@ function gitIdentity(checkoutRoot, state, repositoryRoot = checkoutRoot) {
   };
 }
 async function resolveGitWorkspaceIdentity(startDir) {
-  const requested = path12.resolve(startDir);
+  const requested = path13.resolve(startDir);
   let canonicalStart;
   try {
     canonicalStart = await fs8.realpath(requested);
@@ -27694,13 +27702,13 @@ async function resolveGitWorkspaceIdentity(startDir) {
   }
   let dir = canonicalStart;
   for (let i = 0; i < 64; i++) {
-    const gitEntry = path12.join(dir, ".git");
+    const gitEntry = path13.join(dir, ".git");
     let entry;
     try {
       entry = await fs8.lstat(gitEntry);
     } catch (error40) {
       if (!isFileNotFound(error40)) return gitIdentity(dir, "unknown");
-      const parent = path12.dirname(dir);
+      const parent = path13.dirname(dir);
       if (parent === dir) return gitIdentity(canonicalStart, "none");
       dir = parent;
       continue;
@@ -27721,16 +27729,16 @@ async function resolveGitWorkspaceIdentity(startDir) {
     if (!pointerValue) return gitIdentity(checkoutRoot, "unknown");
     let gitDirCandidate;
     try {
-      gitDirCandidate = path12.isAbsolute(pointerValue) ? pointerValue : path12.resolve(checkoutRoot, pointerValue);
+      gitDirCandidate = path13.isAbsolute(pointerValue) ? pointerValue : path13.resolve(checkoutRoot, pointerValue);
     } catch {
       return gitIdentity(checkoutRoot, "unknown");
     }
     const gitDir = await canonicalSafeDirectory(gitDirCandidate);
     if (!gitDir) return gitIdentity(checkoutRoot, "unknown");
-    const commonRead = await readSmallRegularFile(path12.join(gitDir, "commondir"));
+    const commonRead = await readSmallRegularFile(path13.join(gitDir, "commondir"));
     if (commonRead.kind === "missing") {
-      const gitDirParent = path12.dirname(gitDir);
-      const looksLikeWorktreeAdmin = path12.basename(gitDirParent) === "worktrees" && path12.basename(path12.dirname(gitDirParent)) === ".git";
+      const gitDirParent = path13.dirname(gitDir);
+      const looksLikeWorktreeAdmin = path13.basename(gitDirParent) === "worktrees" && path13.basename(path13.dirname(gitDirParent)) === ".git";
       if (looksLikeWorktreeAdmin) return gitIdentity(checkoutRoot, "unknown");
       return gitIdentity(checkoutRoot, "main");
     }
@@ -27742,22 +27750,22 @@ async function resolveGitWorkspaceIdentity(startDir) {
     if (!commonValue) return gitIdentity(checkoutRoot, "unknown");
     let commonCandidate;
     try {
-      commonCandidate = path12.isAbsolute(commonValue) ? commonValue : path12.resolve(gitDir, commonValue);
+      commonCandidate = path13.isAbsolute(commonValue) ? commonValue : path13.resolve(gitDir, commonValue);
     } catch {
       return gitIdentity(checkoutRoot, "unknown");
     }
     const commonDir = await canonicalSafeDirectory(commonCandidate);
     if (!commonDir) return gitIdentity(checkoutRoot, "unknown");
-    const worktreesDir = path12.join(commonDir, "worktrees");
-    if (path12.basename(commonDir) !== ".git" || gitDir === worktreesDir || !containedBy(worktreesDir, gitDir)) {
+    const worktreesDir = path13.join(commonDir, "worktrees");
+    if (path13.basename(commonDir) !== ".git" || gitDir === worktreesDir || !containedBy(worktreesDir, gitDir)) {
       return gitIdentity(checkoutRoot, "unknown");
     }
-    const repositoryRoot = path12.dirname(commonDir);
-    const repositoryGitDir = await canonicalSafeDirectory(path12.join(repositoryRoot, ".git"));
+    const repositoryRoot = path13.dirname(commonDir);
+    const repositoryGitDir = await canonicalSafeDirectory(path13.join(repositoryRoot, ".git"));
     if (!repositoryGitDir || repositoryGitDir !== commonDir) {
       return gitIdentity(checkoutRoot, "unknown");
     }
-    const reverseRead = await readSmallRegularFile(path12.join(gitDir, "gitdir"));
+    const reverseRead = await readSmallRegularFile(path13.join(gitDir, "gitdir"));
     if (reverseRead.kind !== "ok" || reverseRead.value.includes("\0")) {
       return gitIdentity(checkoutRoot, "unknown");
     }
@@ -27765,7 +27773,7 @@ async function resolveGitWorkspaceIdentity(startDir) {
     const reverseValue = reverseMatch?.[1];
     if (!reverseValue) return gitIdentity(checkoutRoot, "unknown");
     try {
-      const reverseCandidate = path12.isAbsolute(reverseValue) ? reverseValue : path12.resolve(gitDir, reverseValue);
+      const reverseCandidate = path13.isAbsolute(reverseValue) ? reverseValue : path13.resolve(gitDir, reverseValue);
       const [reverseTarget, checkoutGitFile] = await Promise.all([
         fs8.realpath(reverseCandidate),
         fs8.realpath(gitEntry)
@@ -27779,12 +27787,12 @@ async function resolveGitWorkspaceIdentity(startDir) {
   return gitIdentity(canonicalStart, "unknown");
 }
 async function findWorkspaceBinding(startDir) {
-  const direct = await walkForWorkspaceBinding(startDir);
+  const direct2 = await walkForWorkspaceBinding(startDir);
   const gitIdentity2 = await resolveGitWorkspaceIdentity(startDir);
-  if (gitIdentity2.state !== "worktree") return direct;
-  if (direct) {
-    const bindingRoot = await fs8.realpath(direct.workspaceRoot).catch(() => path12.resolve(direct.workspaceRoot));
-    if (containedBy(gitIdentity2.checkout_root, bindingRoot)) return direct;
+  if (gitIdentity2.state !== "worktree") return direct2;
+  if (direct2) {
+    const bindingRoot = await fs8.realpath(direct2.workspaceRoot).catch(() => path13.resolve(direct2.workspaceRoot));
+    if (containedBy(gitIdentity2.checkout_root, bindingRoot)) return direct2;
   }
   return walkForWorkspaceBinding(gitIdentity2.repository_root);
 }
@@ -27795,15 +27803,15 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
   if (binding.project_id != null && !validBindingId(binding.project_id)) {
     throw new Error("Workspace binding project_id must be a non-empty id or null.");
   }
-  const root = await fs8.realpath(path12.resolve(workspaceRoot));
-  const rootEntry = await fs8.stat(root);
+  const root2 = await fs8.realpath(path13.resolve(workspaceRoot));
+  const rootEntry = await fs8.stat(root2);
   if (!rootEntry.isDirectory()) throw new Error("Workspace root must be a directory.");
-  if (await isTooBroadForWorkspaceBinding(root)) {
+  if (await isTooBroadForWorkspaceBinding(root2)) {
     throw new Error(
-      `Refusing to link ${root}: it is your home folder or above it, so the link would cover every project inside it. Run this from inside the project folder instead.`
+      `Refusing to link ${root2}: it is your home folder or above it, so the link would cover every project inside it. Run this from inside the project folder instead.`
     );
   }
-  const dir = path12.join(root, WORKSPACE_DIR_NAME);
+  const dir = path13.join(root2, WORKSPACE_DIR_NAME);
   try {
     const entry = await fs8.lstat(dir);
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
@@ -27817,7 +27825,7 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
       throw new Error(`Refusing an unsafe Memlin workspace directory at ${dir}`);
     }
   }
-  const file2 = path12.join(dir, WORKSPACE_BINDING_FILE);
+  const file2 = path13.join(dir, WORKSPACE_BINDING_FILE);
   try {
     const existing = await fs8.lstat(file2);
     if (!existing.isFile() || existing.isSymbolicLink()) {
@@ -27835,7 +27843,7 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
     null,
     2
   );
-  const temporary = path12.join(dir, `.config.${randomUUID6()}.tmp`);
+  const temporary = path13.join(dir, `.config.${randomUUID6()}.tmp`);
   let handle;
   try {
     handle = await fs8.open(temporary, "wx", 384);
@@ -27856,10 +27864,10 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
   }
 }
 async function clearWorkspaceBinding(workspaceRoot) {
-  const root = await fs8.realpath(path12.resolve(workspaceRoot));
-  const rootEntry = await fs8.stat(root);
+  const root2 = await fs8.realpath(path13.resolve(workspaceRoot));
+  const rootEntry = await fs8.stat(root2);
   if (!rootEntry.isDirectory()) throw new Error("Workspace root must be a directory.");
-  const dir = path12.join(root, WORKSPACE_DIR_NAME);
+  const dir = path13.join(root2, WORKSPACE_DIR_NAME);
   try {
     const entry = await fs8.lstat(dir);
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
@@ -27869,7 +27877,7 @@ async function clearWorkspaceBinding(workspaceRoot) {
     if (isFileNotFound(error40)) return false;
     throw error40;
   }
-  const file2 = path12.join(dir, WORKSPACE_BINDING_FILE);
+  const file2 = path13.join(dir, WORKSPACE_BINDING_FILE);
   try {
     const entry = await fs8.lstat(file2);
     if (!entry.isFile() || entry.isSymbolicLink()) {
@@ -27905,7 +27913,7 @@ var init_workspace_binding = __esm({
 
 // packages/plugin-core/dist/client.js
 import { promises as fs9 } from "node:fs";
-import path13 from "node:path";
+import path14 from "node:path";
 import os12 from "node:os";
 import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
 
@@ -28201,7 +28209,7 @@ import { readFileSync as readFileSync3 } from "node:fs";
 import crypto4 from "node:crypto";
 import os11 from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/plugin-core/dist/runtime-shared.js
 var AGENT_KIND_HEADER = "Memlin-Agent-Kind";
@@ -28504,16 +28512,16 @@ function resolveHost() {
 }
 
 // packages/plugin-core/dist/private-mode.js
-import { constants as fsConstants2, promises as fs7 } from "node:fs";
+import { constants as fsConstants2, promises as fs7, lstatSync } from "node:fs";
 import { createHash as createHash4, randomUUID as randomUUID5 } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
-import path11 from "node:path";
+import path12 from "node:path";
 import os9 from "node:os";
 
 // packages/plugin-core/dist/capture-gap.js
 init_dist();
-import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID4 } from "node:crypto";
 import { constants, promises as fs5, readdirSync } from "node:fs";
 import os7 from "node:os";
 import path8 from "node:path";
@@ -28582,10 +28590,141 @@ function resolveAccessCurrent(access) {
   return access === void 0 || !!access && /^[a-f0-9]{64}$/.test(access.key) && !!access.generation && contextGenerationMatches(accessIdentity(access.key), access.generation);
 }
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash2 } from "node:crypto";
+var KEY_BYTES = 26;
+var SLOT_BYTES = 4096;
+var MAX_IDS = 262144;
+var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
+var gapKeys = /* @__PURE__ */ new Set(["id", "uuid", "message_id", "turn_id", "root_turn_id"]);
+var MAX_GAP_IDS = 4096;
+var GAP_DIGEST_LENGTH = 32;
+var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
+var digest = (id) => createHash2("sha256").update(id).digest("hex");
+function coveredIdentities(native = false) {
+  const { consume, possible } = scanIdentities(false, native);
+  return { consume, possible };
+}
+function codexGapVeto() {
+  const { consume, encode } = scanIdentities(true);
+  return { consume, encode };
+}
+function readCodexGapVeto(encoded) {
+  if (typeof encoded !== "string" || encoded.length > MAX_GAP_IDS * GAP_DIGEST_LENGTH || encoded.length % GAP_DIGEST_LENGTH !== 0 || /[^a-f0-9]/.test(encoded))
+    throw new Error("Unverified native identities");
+  const ids = /* @__PURE__ */ new Set();
+  let previous = "";
+  for (let i = 0; i < encoded.length; i += GAP_DIGEST_LENGTH) {
+    const value = encoded.slice(i, i + GAP_DIGEST_LENGTH);
+    if (value <= previous) throw new Error("Unverified native identities");
+    ids.add(value);
+    previous = value;
+  }
+  return (id) => ids.has(digest(id).slice(0, GAP_DIGEST_LENGTH));
+}
+function scanIdentities(gap, native = gap) {
+  const keyBytes = native ? "root_turn_id".length * 6 + 2 : KEY_BYTES;
+  const overlap = keyBytes + SLOT_BYTES;
+  const ids = /* @__PURE__ */ new Set();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let uncertain = false;
+  let incomplete = false;
+  let carry = Buffer.alloc(0);
+  let resume = 0;
+  function scan(bytes, start) {
+    incomplete = false;
+    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
+      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
+      let colon = i + 1;
+      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
+      if (colon < bytes.length && bytes[colon] !== 58) continue;
+      const open = bytes.lastIndexOf(34, i - 1);
+      if (open < 0 || bytes[open - 1] === 92 || i - open >= keyBytes) continue;
+      if (native) {
+        const name = bytes.toString("latin1", open + 1, i).replace(/\\u([a-fA-F0-9]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        if (!gapKeys.has(name)) continue;
+      } else if (!key.test(bytes.toString("latin1", open, i + 1))) continue;
+      const limit = Math.min(bytes.length, i + SLOT_BYTES);
+      if (colon - i >= SLOT_BYTES) throw Error();
+      if (colon === bytes.length) {
+        if (gap) incomplete = true;
+        return i;
+      }
+      let first = colon + 1;
+      while (first < limit && whitespace(bytes[first])) first++;
+      if (first < limit && bytes[first] !== 34) {
+        const next = String.fromCharCode(bytes[first]);
+        if (!"-0123456789ntf{[".includes(next)) throw Error();
+        if (gap && next !== "{" && next !== "[") {
+          let end = first;
+          while (end < limit && !whitespace(bytes[end]) && ![44, 93, 125].includes(bytes[end])) end++;
+          if (end === limit) {
+            if (limit - i >= SLOT_BYTES) throw Error();
+            incomplete = true;
+            return i;
+          }
+          JSON.parse(decoder.decode(bytes.subarray(first, end)));
+        }
+        continue;
+      }
+      let last = first;
+      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
+        let before = last - 1;
+        while (bytes[before] === 92) before--;
+        if ((last - 1 - before) % 2 === 0) break;
+      }
+      if (last < 0 || last >= limit || gap && last + 1 === bytes.length) {
+        if (bytes.length - i >= SLOT_BYTES) throw Error();
+        incomplete = true;
+        return i;
+      }
+      if (gap && !whitespace(bytes[last + 1]) && ![44, 93, 125].includes(bytes[last + 1])) throw Error();
+      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
+      if (gap && !value) throw Error();
+      if (value) ids.add(gap ? digest(value).slice(0, GAP_DIGEST_LENGTH) : digest(value));
+      if (ids.size > (gap ? MAX_GAP_IDS : MAX_IDS)) throw Error();
+      i = last;
+    }
+    return bytes.length;
+  }
+  return {
+    consume(chunk) {
+      if (!chunk.length || uncertain) return;
+      try {
+        let bytes = chunk;
+        let start = 0;
+        if (carry.length) {
+          const joined = Buffer.concat([carry, chunk.subarray(0, overlap)]);
+          if (chunk.length <= overlap) {
+            bytes = joined;
+            start = resume;
+          } else {
+            start = scan(joined, resume) - carry.length;
+          }
+        }
+        const next = scan(bytes, start);
+        const keep = Math.max(0, next - keyBytes);
+        carry = Buffer.from(bytes.subarray(keep));
+        resume = next - keep;
+      } catch {
+        uncertain = true;
+        carry = Buffer.alloc(0);
+      }
+    },
+    // Call after the covered range is complete. Uncertain is never absence.
+    possible(id) {
+      return uncertain || incomplete || ids.has(digest(id));
+    },
+    encode() {
+      return uncertain || incomplete ? "!" : [...ids].sort().join("");
+    }
+  };
+}
+
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate the objective, current rules, restrictions and next step together. For a new assignment, start with \u201CNew objective:\u201D and include the full scope. If verification keeps failing, start a new session with those instructions. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
-var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+var hash = (value) => createHash3("sha256").update(JSON.stringify(value)).digest("hex");
 var folder = (session) => path8.join(os7.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
 var active = (host, file2) => file2.startsWith(hash(host) + ".") && !file2.endsWith(".sealed");
 function hasCaptureGap(host, sessionId) {
@@ -28626,7 +28765,7 @@ async function entries(session) {
     throw error40;
   }
 }
-async function read(session, file2) {
+async function read(session, file2, canonical = false) {
   if (!/^[a-f0-9]{64}\.[a-f0-9-]{36}\.(gap|sealed)$/.test(file2))
     throw new Error("Incomplete capture boundary");
   const input = await fs5.open(
@@ -28636,8 +28775,9 @@ async function read(session, file2) {
   try {
     const stat = await input.stat();
     if (!stat.isFile() || stat.size > 2048) throw new Error("Invalid capture boundary");
-    const record2 = JSON.parse(await input.readFile("utf8"));
-    if (record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
+    const text2 = await input.readFile("utf8");
+    const record2 = JSON.parse(text2);
+    if (canonical && JSON.stringify(record2) !== text2 || record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
       throw new Error("Invalid capture boundary");
     return record2;
   } finally {
@@ -28682,7 +28822,7 @@ async function primaryFile(host, session, file2, before) {
     return {
       path: hash(file2),
       file: hash([stat.dev, stat.ino]),
-      prefix: createHash2("sha256").update(chunk).digest("hex")
+      prefix: createHash3("sha256").update(chunk).digest("hex")
     };
   } finally {
     await input.close();
@@ -28720,7 +28860,92 @@ async function independentGapSnapshot(identity, host, file2) {
 function interruptedTurnKey(scope, prefix, id) {
   return hash(["interrupted-codex-v1", scopeKey(scope), scope.route, scope.transcriptPath, prefix, id]);
 }
-async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false, interrupted) {
+function completedTurnKey(scope, prefix, id) {
+  return hash(["completed-codex-v1", scopeKey(scope), scope.route, scope.transcriptPath, prefix, id]);
+}
+var validHash = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+function vetoDigest(binding, floor, from, body) {
+  return hash([
+    "codex-gap-v1",
+    binding.sessionId,
+    binding.scope,
+    binding.workspace,
+    binding.route,
+    from,
+    floor.bytes,
+    floor.sha256,
+    body
+  ]);
+}
+async function vetoDirectory(session, create) {
+  const base = path8.join(os7.homedir(), ".config", "memlin", "checkpoint-veto");
+  const dir = path8.join(base, hash(session));
+  for (const folder2 of [base, dir]) {
+    if (create) await fs5.mkdir(folder2, { mode: 448 }).catch((error40) => {
+      if (error40.code !== "EEXIST") throw error40;
+    });
+    const stat = await fs5.lstat(folder2);
+    if (!stat.isDirectory() || stat.mode & 63) throw new Error("Unverified veto directory");
+  }
+  return dir;
+}
+async function saveVeto(scope, floor, body) {
+  const { digest: digest3, from } = floor.codexVeto;
+  if (!validHash(from) || !validHash(digest3)) throw new Error("Invalid veto");
+  readCodexGapVeto(body);
+  const file2 = path8.join(await vetoDirectory(scope.sessionId, true), digest3);
+  const output = await fs5.open(file2, "wx", 384);
+  try {
+    await output.writeFile(body);
+    await output.sync();
+  } finally {
+    await output.close();
+  }
+}
+async function loadVeto(scope, floor) {
+  const link = floor.codexVeto;
+  if (!link || Object.keys(link).length !== 2 || !validHash(link.from) || !validHash(link.digest))
+    throw new Error("Invalid veto");
+  const file2 = path8.join(await vetoDirectory(scope.sessionId, false), link.digest);
+  const input = await fs5.open(file2, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stamp = (stat) => {
+      if (!stat.isFile() || stat.nlink !== 1n || stat.size > 131072n || (stat.mode & 0o777n) !== 0o600n)
+        throw new Error("Invalid veto file");
+      return hash([stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].map(String));
+    };
+    const before = stamp(await input.stat({ bigint: true }));
+    const body = await input.readFile("utf8");
+    if (vetoDigest(scope, floor, link.from, body) !== link.digest || stamp(await input.stat({ bigint: true })) !== before || stamp(await fs5.lstat(file2, { bigint: true })) !== before) throw new Error("Veto changed");
+    return { stamp: before, matches: readCodexGapVeto(body) };
+  } finally {
+    await input.close();
+  }
+}
+async function sealedCodexVeto(sessionId, file2, identity, signal) {
+  const actor = identity;
+  const route = actor?.accountId && [actor.accountId, actor.projectId ?? null];
+  const names = (await entries(sessionId)).filter((n) => n.startsWith(hash("codex") + ".") && n.endsWith(".sealed"));
+  const records = await readSeries(names, (n) => read(sessionId, n), signal);
+  const parents = new Set(records.map((r) => hash(r.floor)));
+  const checks = [];
+  for (const [i, item] of records.entries()) {
+    signal?.throwIfAborted();
+    const floor = item.floor;
+    if (floor.interruptedTurn && route && item.route === hash(route))
+      checks.push((id) => hash(["interrupted-codex-v1", item.scope, route, file2, floor.sha256, id]) === floor.interruptedTurn);
+    if (floor.completedTurn && route && item.route === hash(route))
+      checks.push((id) => hash(["completed-codex-v1", item.scope, route, file2, floor.sha256, id]) === floor.completedTurn);
+    if (floor.codexVeto === void 0) continue;
+    const { origin, ...record2 } = item;
+    const { check: check2, ...facts } = origin ?? {};
+    if (!origin || !parents.has(floor.codexVeto.from) || origin.primary !== hash(sessionId) || origin.path !== hash(file2) || check2 !== hash([names[i].slice(0, -7), record2, facts]))
+      throw new Error("Unverified previous capture");
+    checks.push((await loadVeto({ ...record2, sessionId }, floor)).matches);
+  }
+  return checks.length ? (id) => checks.some((test) => test(id)) : void 0;
+}
+async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false, interrupted, veto, completed) {
   const name = hash(scope.host) + "." + randomUUID4();
   const dir = folder(scope.sessionId);
   await fs5.mkdir(dir, { recursive: true, mode: 448 });
@@ -28732,14 +28957,37 @@ async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false
     if (interrupted && scope.host === "codex" && scope.transcriptPath && scope.route && !excludeOnly && floor?.bytes === interrupted.bytes && floor.sha256 === interrupted.sha256) {
       floor.interruptedTurn = interruptedTurnKey(scope, interrupted.sha256, interrupted.turnId);
     }
-    const fields = {
-      format: 1,
+    if (completed && scope.host === "codex" && scope.transcriptPath && scope.route && !excludeOnly && /^[a-f0-9]{8}-[a-f0-9]{4}-[47][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(completed.turnId) && completed.turnId !== scope.sessionId && floor?.bytes === completed.bytes && floor.sha256 === completed.sha256) {
+      floor.completedTurn = completedTurnKey(scope, completed.sha256, completed.turnId);
+    }
+    const binding = {
+      sessionId: scope.sessionId,
       scope: scopeKey(scope),
       workspace: workspaceKey(scope),
-      route: scope.route ? hash(scope.route) : null,
+      route: scope.route ? hash(scope.route) : null
+    };
+    if (veto && scope.host === "codex" && !excludeOnly && floor) {
+      const from = validHash(veto.from) ? veto.from : "!";
+      floor.codexVeto = { from, digest: "!" };
+      if (validHash(from) && typeof veto.encoded === "string" && veto.encoded.length <= 131072)
+        floor.codexVeto.digest = vetoDigest(binding, floor, from, veto.encoded);
+    }
+    const fields = {
+      format: 1,
+      scope: binding.scope,
+      workspace: binding.workspace,
+      route: binding.route,
       floor
     };
-    const origin = await gapOrigin(scope, name, fields).catch(() => void 0);
+    let origin = await gapOrigin(scope, name, fields).catch(() => void 0);
+    if (origin && veto && floor.codexVeto && fields.workspace && fields.route) {
+      try {
+        await saveVeto(binding, floor, veto.encoded);
+      } catch {
+        floor.codexVeto.digest = "!";
+        origin = void 0;
+      }
+    }
     const record2 = JSON.stringify({ ...fields, origin });
     await file2.writeFile(record2);
     if (transcriptId && transcriptId !== scope.sessionId) {
@@ -28755,6 +29003,13 @@ async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false
   await fs5.rename(pending, path8.join(dir, name + (excludeOnly ? ".sealed" : ".gap")));
   await resetContextGeneration({ cwd: scope.cwd, host: scope.host, session_id: scope.sessionId });
 }
+async function markerStamps(id, names, signal) {
+  return hash(await readSeries(names, async (name) => {
+    const stat = await fs5.lstat(path8.join(folder(id), name), { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n) throw new Error("Unverified gap marker");
+    return [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs].map(String);
+  }, signal));
+}
 var CaptureScopeMismatch = class extends Error {
   constructor(unconfirmedRoute) {
     super("Capture scope changed");
@@ -28762,6 +29017,85 @@ var CaptureScopeMismatch = class extends Error {
   }
   unconfirmedRoute;
 };
+async function recoveryMarkers(scope, names, activeRecords, boundary, signal) {
+  const { host, sessionId, transcriptPath: file2, workspaceRoot: root2, cwd } = scope;
+  const workspace = workspaceKey(scope);
+  if (!workspace || !file2 || !root2 || host !== "codex" || names.some((name) => !name.startsWith(hash(host) + "."))) return null;
+  const relative = path8.relative(root2, cwd);
+  if (relative === ".." || relative.startsWith(".." + path8.sep) || path8.isAbsolute(relative)) return null;
+  const target = await primaryFile(host, sessionId, file2);
+  if (!target) return null;
+  const alias = path8.basename(file2, ".jsonl");
+  const mirrors = names.map((name) => name.replace(/\.gap$/, ".sealed"));
+  if (new Set(mirrors).size !== names.length || alias !== sessionId && hash(await entries(alias)) !== hash(mirrors)) return null;
+  const stamps = await markerStamps(sessionId, names, signal);
+  const aliasStamps = alias !== sessionId ? await markerStamps(alias, mirrors, signal) : void 0;
+  const records = await readSeries(names, (name) => read(sessionId, name, true), signal);
+  if (hash(activeRecords) !== hash(records.filter((_, i) => active(host, names[i])))) return null;
+  if (alias !== sessionId && hash(records) !== hash(await readSeries(mirrors, (name) => read(alias, name, true), signal))) return null;
+  const actor = hash([scope.service, scope.user, scope.account, scope.project]);
+  const floors = [];
+  const prior = [];
+  const vetoes = [];
+  const completedVetoes = [];
+  let dominant;
+  let lastSealed = 0;
+  for (const [i, item] of records.entries()) {
+    const name = names[i];
+    const live = active(host, name);
+    const { origin, ...record2 } = item;
+    const floor = record2.floor;
+    if (record2.scope !== scopeKey(scope) || record2.route !== hash(scope.route) || live && (!origin || record2.workspace !== workspace) || record2.workspace !== void 0 && record2.workspace !== workspace || !Number.isSafeInteger(floor.bytes) || floor.bytes < (live ? prefixBytes : 1) || !Number.isSafeInteger(floor.chars) || floor.chars < 1 || floor.chars > floor.bytes || !Number.isSafeInteger(floor.at) || floor.at < 1 || !validHash(floor.sha256)) return null;
+    if (origin !== void 0) {
+      const { check: check2, ...facts } = origin;
+      if (check2 !== hash([name.replace(/\.(?:gap|sealed)$/, ""), record2, facts]) || facts.actor !== actor || facts.primary !== hash(sessionId) || facts.path !== target.path || facts.file !== target.file || facts.prefix !== target.prefix) return null;
+    }
+    if (floor.interruptedTurn !== void 0) {
+      const { sha256, interruptedTurn } = floor;
+      if (!validHash(interruptedTurn)) return null;
+      vetoes.push((id) => interruptedTurnKey(scope, sha256, id) === interruptedTurn);
+    }
+    if (floor.completedTurn !== void 0) {
+      const { sha256, completedTurn } = floor;
+      if (!validHash(completedTurn)) return null;
+      completedVetoes.push((id) => completedTurnKey(scope, sha256, id) === completedTurn);
+    }
+    if (!dominant || floor.bytes > dominant.bytes || floor.bytes === dominant.bytes && floor.at > dominant.at)
+      dominant = floor;
+    if (!live) lastSealed = Math.max(lastSealed, floor.bytes);
+    (live ? floors : prior).push(floor);
+  }
+  floors.sort((a, b) => a.bytes - b.bytes);
+  if (!dominant || hash(dominant) !== boundary || lastSealed >= floors[0].bytes || floors[0].codexVeto !== void 0) return null;
+  const intervals = [];
+  const binding = { sessionId, scope: scopeKey(scope), workspace, route: hash(scope.route) };
+  for (let i = 1; i < floors.length; i++) {
+    signal.throwIfAborted();
+    const here = floors[i], previous = floors[i - 1];
+    if (here.bytes <= previous.bytes || here.codexVeto?.from !== hash(previous)) return null;
+    intervals.push({ floor: here, ...await loadVeto(binding, here) });
+  }
+  const recheck = async () => {
+    signal.throwIfAborted();
+    for (const { floor, stamp } of intervals) {
+      signal.throwIfAborted();
+      if ((await loadVeto(binding, floor)).stamp !== stamp) throw new CaptureScopeMismatch(false);
+    }
+    if (process.env.MEMLIN_HOST !== host || process.env.MEMLIN_SESSION_ID !== sessionId || !await scope.isolationAllowed?.() || await fs5.realpath(root2) !== root2 || await fs5.realpath(cwd) !== cwd || hash(await primaryFile(host, sessionId, file2) ?? null) !== hash(target) || hash(await entries(sessionId)) !== hash(names) || stamps !== await markerStamps(sessionId, names, signal) || alias !== sessionId && (hash(await entries(alias)) !== hash(mirrors) || aliasStamps !== await markerStamps(alias, mirrors, signal))) throw new CaptureScopeMismatch(false);
+    signal.throwIfAborted();
+  };
+  await recheck();
+  const last = dominant;
+  return {
+    floors,
+    prior,
+    alias,
+    recheck,
+    veto: (id) => intervals.some((interval) => interval.matches(id)) || completedVetoes.some((veto) => veto(id)),
+    interrupted: (id) => vetoes.some((veto) => veto(id)),
+    completed: (id) => !!last.completedTurn && completedTurnKey(scope, last.sha256, id) === last.completedTurn
+  };
+}
 async function captureGapSnapshot(scope, verifyMove, previousTurn) {
   const { host, sessionId, cwd } = scope;
   const files = await entries(sessionId);
@@ -28769,9 +29103,24 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
   if (!snapshot.length) return null;
   const records = await Promise.all(snapshot.map((name) => read(sessionId, name)));
   const moved = records.filter((r) => r.scope !== scopeKey(scope));
+  const completedSingleton = records.length === 1 && records[0].floor.completedTurn !== void 0;
   const route = scope.route && hash(scope.route);
   if (!route || records.some((r) => r.route !== null && r.route !== route))
     throw new CaptureScopeMismatch(!route);
+  if (host === "codex" && completedSingleton && (moved.length || !previousTurn?.verifyRecovery))
+    return Object.assign(async () => {
+    }, { recoveryGap: false });
+  if (host === "codex" && (moved.length || records.length === 1 || !previousTurn?.verifyRecovery)) {
+    if (previousTurn && records.length > 1 && !previousTurn.verifyRecovery && (workspaceKey(scope) || path8.basename(scope.transcriptPath ?? "") !== sessionId + ".jsonl" || records.some((r) => r.workspace || r.floor.interruptedTurn) || files.some((n) => !n.startsWith(hash(host) + "."))))
+      return Object.assign(async () => {
+      }, { recoveryGap: false });
+    const linked = records.some((record2) => record2.floor.codexVeto !== void 0);
+    const parents = new Set(records.map((record2) => hash(record2.floor)));
+    const sealed = files.filter((name) => name.startsWith(hash(host) + ".") && name.endsWith(".sealed"));
+    if (linked || (await readSeries(sealed, (name) => read(sessionId, name), previousTurn?.signal)).some((record2) => parents.has(record2.floor.codexVeto?.from ?? "")))
+      return Object.assign(async () => {
+      }, { recoveryGap: false });
+  }
   if (moved.length) {
     const workspace = workspaceKey(scope);
     if (!verifyMove || !workspace || records.some((r) => r.route !== route) || moved.some((r) => r.workspace !== void 0 && r.workspace !== workspace))
@@ -28791,12 +29140,32 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
     });
   }
   if (previousTurn && host === "codex" && !moved.length && records.length === 1 && files.every((file2) => file2.startsWith(hash(host) + ".")) && records[0].route === route && hash(records[0].floor) === previousTurn.boundary) {
+    if (records[0].workspace === workspaceKey(scope)) previousTurn.exact?.();
     const { interruptedTurn, sha256 } = records[0].floor;
     if (sha256 && interruptedTurn && /^[a-f0-9]{64}$/.test(interruptedTurn))
       previousTurn.bind((id) => interruptedTurnKey(scope, sha256, id) === interruptedTurn);
   }
-  return async () => {
+  let recoveryGap;
+  let guard;
+  if (previousTurn?.verifyRecovery && host === "codex" && !moved.length && (records.length > 1 || completedSingleton)) {
+    recoveryGap = false;
+    const { boundary, signal, verifyRecovery } = previousTurn;
+    try {
+      const proof = signal && await recoveryMarkers(scope, files, records, boundary, signal);
+      if (proof && await verifyRecovery(proof) !== false) {
+        await proof.recheck();
+        guard = proof.recheck;
+        recoveryGap = true;
+      }
+    } catch {
+      signal?.throwIfAborted();
+    }
+  }
+  const acknowledge = async () => {
+    if (recoveryGap === false) return;
+    if (guard) await guard();
     await resetContextGeneration({ cwd, host, session_id: sessionId });
+    if (guard) await guard();
     for (const name of snapshot) {
       await fs5.rename(
         path8.join(folder(sessionId), name),
@@ -28804,124 +29173,414 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
       );
     }
   };
-}
-
-// packages/plugin-core/dist/covered-identities.js
-import { createHash as createHash3 } from "node:crypto";
-var KEY_BYTES = 26;
-var SLOT_BYTES = 4096;
-var OVERLAP = KEY_BYTES + SLOT_BYTES;
-var MAX_IDS = 262144;
-var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
-var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
-var digest = (id) => createHash3("sha256").update(id).digest("hex");
-function coveredIdentities() {
-  const ids = /* @__PURE__ */ new Set();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let uncertain = false;
-  let incomplete = false;
-  let carry = Buffer.alloc(0);
-  let resume = 0;
-  function scan(bytes, start) {
-    incomplete = false;
-    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
-      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
-      let colon = i + 1;
-      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
-      if (colon < bytes.length && bytes[colon] !== 58) continue;
-      const open = bytes.lastIndexOf(34, i - 1);
-      if (open < 0 || bytes[open - 1] === 92 || i - open >= KEY_BYTES || !key.test(bytes.toString("latin1", open, i + 1))) continue;
-      const limit = Math.min(bytes.length, i + SLOT_BYTES);
-      if (colon - i >= SLOT_BYTES) throw Error();
-      if (colon === bytes.length) return i;
-      let first = colon + 1;
-      while (first < limit && whitespace(bytes[first])) first++;
-      if (first < limit && bytes[first] !== 34) {
-        const next = String.fromCharCode(bytes[first]);
-        if (!"-0123456789ntf{[".includes(next)) throw Error();
-        continue;
-      }
-      let last = first;
-      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
-        let before = last - 1;
-        while (bytes[before] === 92) before--;
-        if ((last - 1 - before) % 2 === 0) break;
-      }
-      if (last < 0 || last >= limit) {
-        if (bytes.length - i >= SLOT_BYTES) throw Error();
-        incomplete = true;
-        return i;
-      }
-      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
-      if (value) ids.add(digest(value));
-      if (ids.size > MAX_IDS) throw Error();
-      i = last;
-    }
-    return bytes.length;
-  }
-  return {
-    consume(chunk) {
-      if (!chunk.length || uncertain) return;
-      try {
-        let bytes = chunk;
-        let start = 0;
-        if (carry.length) {
-          const joined = Buffer.concat([carry, chunk.subarray(0, OVERLAP)]);
-          if (chunk.length <= OVERLAP) {
-            bytes = joined;
-            start = resume;
-          } else {
-            start = scan(joined, resume) - carry.length;
-          }
-        }
-        const next = scan(bytes, start);
-        const keep = Math.max(0, next - KEY_BYTES);
-        carry = Buffer.from(bytes.subarray(keep));
-        resume = next - keep;
-      } catch {
-        uncertain = true;
-        carry = Buffer.alloc(0);
-      }
-    },
-    // Call after the covered range is complete. Uncertain is never absence.
-    possible(id) {
-      return uncertain || incomplete || ids.has(digest(id));
-    }
-  };
+  if (recoveryGap !== void 0) acknowledge.recoveryGap = recoveryGap;
+  return acknowledge;
 }
 
 // packages/plugin-core/dist/private-mode.js
 init_atomic_rename();
 
+// packages/plugin-core/dist/codex-first-turn.js
+import path9 from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+var only = (v, fields) => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).every((k) => fields.split(" ").includes(k));
+var validId2 = (v) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(v);
+var count = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+var time3 = (v) => typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v;
+var root = (p, cwd) => p.cwd === cwd && Array.isArray(p.runtime_workspace_roots) && p.runtime_workspace_roots.length === 1 && p.runtime_workspace_roots[0] === cwd;
+var direct = (a, id) => only(a, "turn_id turn_trigger root_turn_id parent_turn_id initiating_agent_path") && a.turn_id === id && a.root_turn_id === id && a.turn_trigger === "user" && a.parent_turn_id === null && a.initiating_agent_path === null;
+function completedCodexFooter(row, completed) {
+  const p = row?.payload;
+  return only(row, "type ordinal timestamp payload") && row.type === "event_msg" && count(row.ordinal) && time3(row.timestamp) && only(
+    p,
+    "type turn_id root_turn_id last_agent_message started_at completed_at duration_ms time_to_first_token_ms"
+  ) && p.type === "task_complete" && validId2(p.turn_id) && p.root_turn_id === p.turn_id && typeof p.last_agent_message === "string" && !!p.last_agent_message && [p.started_at, p.completed_at, p.duration_ms, p.time_to_first_token_ms].every(count) && p.completed_at >= p.started_at && completed(p.turn_id);
+}
+function firstCodexHeader(row, session, cwd) {
+  const p = row?.payload;
+  return row?.type === "session_meta" && row.ordinal === 0 && time3(row.timestamp) && only(row, "type ordinal timestamp payload") && only(
+    p,
+    "id session_id account_scoped cwd runtime_workspace_roots cli_version source thread_source originator timestamp base_instructions model_provider history_mode context_window dynamic_tools"
+  ) && p.id === session && p.session_id === session && root(p, cwd) && time3(p.timestamp) && p.account_scoped === true && p.thread_source === "user" && p.history_mode === "paginated" && (p.source === "cli" && ["codex-tui", "codex_cli_rs"].includes(p.originator) || p.source === "vscode" && validId2(p.originator)) && typeof p.cli_version === "string" && !!p.cli_version && only(p.context_window, "window_id") && validId2(p.context_window.window_id);
+}
+var toolName = (v) => typeof v === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,255}$/.test(v);
+var plain = (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+var duration3 = (v) => only(v, "secs nanos") && count(v.secs) && count(v.nanos) && v.nanos < 1e9;
+var blocks = (v) => Array.isArray(v) && v.length <= 4096 && v.every((entry) => plain(entry) && typeof entry.type === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(entry.type));
+var threadId = (v) => typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[47][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
+var nestedId = (v) => typeof v === "string" && v.startsWith("exec-") && threadId(v.slice(5));
+function commandWorkdir(value) {
+  if (typeof value !== "string" || !value || value.length > 16384) return false;
+  if (path9.isAbsolute(value)) return path9.normalize(value) === value;
+  try {
+    const uri = new URL(value);
+    return uri.protocol === "file:" && !uri.host && !uri.search && !uri.hash && pathToFileURL(fileURLToPath(uri)).href === value;
+  } catch {
+    return false;
+  }
+}
+var descriptor = (v) => {
+  if (!only(v, "type name description strict parameters format") || !toolName(v.name) || typeof v.description !== "string")
+    return false;
+  return v.type === "custom" ? !("strict" in v) && !("parameters" in v) && only(v.format, "type syntax definition") && v.format.type === "grammar" && typeof v.format.syntax === "string" && typeof v.format.definition === "string" : v.type === "function" && !("format" in v) && typeof v.strict === "boolean" && v.parameters && typeof v.parameters === "object" && !Array.isArray(v.parameters);
+};
+function setupMessage(row, turnId, history) {
+  const p = row.payload;
+  const chat = p?.internal_chat_message_metadata_passthrough;
+  const meta = row.metadata;
+  const kinds = chat?.content_item_kinds;
+  const parts = chat?.content_item_metadata;
+  if (row.type !== "response_item" || !validId2(p.id) || !only(meta, "history_sequence sampled_through_sequence client_authored") || meta.client_authored !== false || meta.history_sequence !== history || meta.sampled_through_sequence !== 0) return null;
+  if (p.type === "additional_tools") {
+    return only(p, "type id role tools") && p.role === "developer" && Array.isArray(p.tools) && p.tools.length > 0 && p.tools.every((group) => only(group, "type name description tools") && group.type === "namespace" && toolName(group.name) && typeof group.description === "string" && Array.isArray(group.tools) && group.tools.length > 0 && group.tools.every(descriptor)) ? 1 : null;
+  }
+  const environment = p.role === "user";
+  if (!only(p, "type id role content internal_chat_message_metadata_passthrough") || p.type !== "message" || !["developer", "user"].includes(p.role) || !only(chat, "content_item_metadata content_item_kinds turn_id create_time") || chat.turn_id !== turnId || !Number.isFinite(chat.create_time) || !Array.isArray(kinds) || !Array.isArray(parts) || !Array.isArray(p.content) || p.content.length !== kinds.length || parts.length !== kinds.length || !p.content.every((item) => only(item, "type text") && item.type === "input_text" && typeof item.text === "string"))
+    return null;
+  const ranks = {
+    "model.base_instructions": 2,
+    "host_skills.instructions": 3,
+    "multi_agent.role_instructions": 4,
+    "multi_agent.mode_instructions": 5,
+    "agents_md.instructions": 6,
+    "environments.environment_context": 6
+  };
+  const rank = ranks[kinds[0]];
+  if (!rank || environment !== (rank === 6)) return null;
+  const expected = rank === 3 ? ["host_skills.instructions", "permissions.instructions"] : [kinds[0]];
+  if (kinds[0] === "agents_md.instructions") expected.push("environments.environment_context");
+  if (rank === 3 && kinds.length === 3) expected.push("tools.deferred_namespaces");
+  return expected.length === kinds.length && expected.every((kind, i) => {
+    if (kind !== kinds[i] || !only(parts[i], "provenance")) return false;
+    const v = parts[i].provenance;
+    if (kind === "host_skills.instructions") return only(v, "type") && v.type === "skills";
+    if (kind === "agents_md.instructions") return only(v, "type") && v.type === "agents_md";
+    if (kind === "tools.deferred_namespaces") return only(v, "type namespace") && v.type === "tool" && v.namespace === "tool_search";
+    if (kind.startsWith("multi_agent.")) return only(v, "type namespace") && v.type === "tool" && v.namespace === "collaboration";
+    return only(v, "type hook") && v.type === "harness" && v.hook === false;
+  }) ? rank : null;
+}
+function hookContext(row, turnId, kind = "hooks.additional_context", hook = true) {
+  const p = row.payload, chat = p.internal_chat_message_metadata_passthrough, meta = row.metadata;
+  return only(p, "type id role content internal_chat_message_metadata_passthrough") && p.type === "message" && p.role === "developer" && only(chat, "turn_id create_time content_item_kinds content_item_metadata") && chat.turn_id === turnId && Number.isFinite(chat.create_time) && Array.isArray(p.content) && p.content.length === 1 && only(p.content[0], "type text") && p.content[0].type === "input_text" && typeof p.content[0].text === "string" && Array.isArray(chat.content_item_kinds) && chat.content_item_kinds.length === 1 && chat.content_item_kinds[0] === kind && Array.isArray(chat.content_item_metadata) && chat.content_item_metadata.length === 1 && only(chat.content_item_metadata[0], "provenance") && only(chat.content_item_metadata[0].provenance, "type hook") && chat.content_item_metadata[0].provenance.type === "harness" && chat.content_item_metadata[0].provenance.hook === hook && only(meta, "history_sequence sampled_through_sequence client_authored") && meta.client_authored === false && count(meta.history_sequence) && count(meta.sampled_through_sequence) && meta.history_sequence > meta.sampled_through_sequence;
+}
+function firstCodexSequence(session, cwd, afterGap = false, excluded) {
+  let phase = "start";
+  let id = "";
+  let prompt = "";
+  let ownerId = "";
+  let ownerOrder = 0;
+  let revision3 = "";
+  let mirror;
+  let reasoning;
+  let setupRank = 0;
+  let setupHistory = 1;
+  let hostSetup = false;
+  let startupHook = false;
+  let deferredEnvironment = false;
+  let completedCodeMode = false;
+  const calls = /* @__PURE__ */ new Map();
+  const inCodeMode = (allowWait = false) => {
+    const call = calls.size === 1 ? calls.values().next().value : void 0;
+    return !!call && call.namespace === "functions" && (call.custom && call.name === "exec" || allowWait && !call.custom && call.name === "wait" && completedCodeMode);
+  };
+  const children = /* @__PURE__ */ new Map();
+  const runningSessions = /* @__PURE__ */ new Set();
+  const progress = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set([session]);
+  const fail = () => {
+    throw new Error("Unverified first Codex turn");
+  };
+  const unique = (key2) => {
+    if (!validId2(key2) || seen.has(key2) || seen.size >= 65536) fail();
+    seen.add(key2);
+  };
+  return {
+    get active() {
+      return phase === "active" || phase === "window" || phase === "restored";
+    },
+    get answered() {
+      return phase === "answered";
+    },
+    get request() {
+      return { prompt, turnId: id };
+    },
+    // Exclude exactly the recognized environment record from the generic
+    // speaker check. It must still pass the native ordinal and turn checks.
+    accept(row, turn) {
+      const p = row.payload;
+      if (!only(row, "type payload ordinal timestamp metadata") || !time3(row.timestamp) || !p || typeof p !== "object" || Array.isArray(p)) fail();
+      if (phase === "start") {
+        id = p.turn_id;
+        unique(id);
+        if ((afterGap ? !count(row.ordinal) : row.ordinal !== 1) || row.type !== "event_msg" || p.type !== "task_started" || p.root_turn_id !== id || !direct(p.turn_attribution, id) || !only(p, "type turn_attribution turn_id root_turn_id started_at model_context_window collaboration_mode_kind")) fail();
+        phase = afterGap ? "context" : "developer";
+      } else if (phase === "developer" && row.type === "world_state") {
+        if (!hostSetup || !only(p, "full state") || p.full !== true || !plain(p.state) || Object.hasOwn(p.state, "environments") || Object.hasOwn(p.state, "agents_md")) fail();
+        deferredEnvironment = true;
+        phase = "context";
+      } else if (phase === "developer") {
+        const rank = setupMessage(row, id, setupHistory);
+        if (!rank || rank <= setupRank || rank > 3 && !hostSetup || rank === 6 && !turn?.harnessOnly) fail();
+        setupRank = rank;
+        setupHistory++;
+        hostSetup ||= rank === 3;
+        unique(p.id);
+        if (rank === 6) {
+          phase = "world";
+          return "environment";
+        }
+      } else if (phase === "world" || phase === "window" && row.type === "world_state") {
+        if (row.type !== "world_state" || !only(p, "full state") || p.full !== true || p.state?.environments?.environments?.local?.cwd !== cwd) fail();
+        phase = phase === "world" ? "context" : "restored";
+      } else if (phase === "context" || phase === "restored" && row.type === "turn_context") {
+        if (row.type !== "turn_context" || p.cwd !== cwd || p.turn_id !== id || p.root_turn_id !== id || !only(p, "turn_id root_turn_id cwd model disabled_plugin_ids summary sandbox_policy approval_policy approvals_reviewer effort permission_profile multi_agent_version realtime_active comp_hash file_system_sandbox_policy")) fail();
+        if (phase === "restored") {
+          phase = "active";
+          return "context";
+        }
+        phase = "settings";
+      } else if ((phase === "settings" || phase === "active") && row.type === "event_msg" && p.type === "thread_settings_applied") {
+        if (p.thread_id !== session || !only(p, "type thread_id thread_settings") || !p.thread_settings || !root(p.thread_settings, cwd)) fail();
+        if (phase === "settings") phase = "owner";
+      } else if (!afterGap && (phase === "settings" || phase === "owner") && row.type === "response_item" && p.role === "developer") {
+        if (startupHook || turn || !hookContext(row, id) || row.metadata.history_sequence !== setupHistory || row.metadata.sampled_through_sequence !== 0) fail();
+        unique(p.id);
+        setupHistory++;
+        startupHook = true;
+        phase = "owner";
+      } else if (!afterGap && deferredEnvironment && (phase === "settings" || phase === "owner") && row.type === "response_item" && p.role === "user" && turn?.harnessOnly) {
+        if (setupMessage(row, id, setupHistory) !== 6 || p.internal_chat_message_metadata_passthrough?.content_item_kinds?.[0] !== "agents_md.instructions") fail();
+        unique(p.id);
+        setupHistory++;
+        deferredEnvironment = false;
+        phase = "agentsWorld";
+        return "environment";
+      } else if (phase === "agentsWorld") {
+        const state = p.state;
+        if (row.type !== "world_state" || !only(p, "full state") || p.full !== false || !only(state, "agents_md environments") || !only(state.agents_md, "directory text") || typeof state.agents_md.directory !== "string" || typeof state.agents_md.text !== "string" || !only(state.environments, "environments current_date timezone filesystem") || !only(state.environments.environments, "local") || !only(state.environments.environments.local, "cwd status shell") || state.environments.environments.local.cwd !== cwd || state.environments.environments.local.status !== "available" || ![
+          state.environments.environments.local.shell,
+          state.environments.current_date,
+          state.environments.timezone,
+          state.environments.filesystem
+        ].every((value) => typeof value === "string")) fail();
+        phase = "owner";
+      } else if (phase === "settings" || phase === "owner") {
+        const chat = p.internal_chat_message_metadata_passthrough;
+        const meta = row.metadata;
+        const source = meta?.retained_source;
+        const parts = chat?.content_item_metadata;
+        if (deferredEnvironment || !turn?.ownerEvidence || turn.captureBlocked || turn.codexTurnId !== id || turn.id !== p.id || p.role !== "user" || p.type !== "message" || !only(p, "type id role content internal_chat_message_metadata_passthrough status") || !only(chat, "turn_id create_time content_item_metadata content_item_kinds") || !Number.isFinite(chat.create_time) || chat.turn_id !== id || !Array.isArray(chat.content_item_kinds) || chat.content_item_kinds.length !== 1 || chat.content_item_kinds[0] !== "user.text" || !Array.isArray(parts) || parts.length !== 1 || !only(parts[0], "provenance") || !only(parts[0].provenance, "type") || parts[0].provenance.type !== "user" || !Array.isArray(p.content) || p.content.length !== 1 || !only(p.content[0], "type text") || p.content[0].type !== "input_text" || typeof p.content[0].text !== "string" || p.content[0].text.length > 32e3 || !only(meta, "history_sequence sampled_through_sequence retained_source client_authored user_input_order") || meta.client_authored !== false || (afterGap ? !count(meta.history_sequence) || !count(meta.sampled_through_sequence) || meta.history_sequence <= meta.sampled_through_sequence || !count(meta.user_input_order) : meta.history_sequence !== setupHistory || meta.sampled_through_sequence !== 0 || meta.user_input_order !== 0) || !only(source, "complete id revision") || !validId2(source.revision) || !only(source.id, "turn_id message_id role") || source.complete !== true || source.id.message_id !== p.id || source.id.turn_id !== id || source.id.role !== "user") fail();
+        unique(p.id);
+        ownerId = p.id;
+        ownerOrder = meta.user_input_order;
+        revision3 = source.revision;
+        prompt = p.content[0].text;
+        phase = "echo";
+      } else if (phase === "echo" || phase === "active" && row.type === "event_msg" && p.type === "item_completed") {
+        const item = p.item;
+        if (row.type !== "event_msg" || p.type !== "item_completed" || p.turn_id !== id || p.thread_id !== session || !only(p, "type turn_id thread_id started_at_ms completed_at_ms item") || !count(p.started_at_ms) || !count(p.completed_at_ms) || p.started_at_ms > p.completed_at_ms || !item) fail();
+        if (phase === "echo") {
+          unique(item.id);
+          if (item.type !== "UserMessage" || !only(item, "type content id client_id") || item.client_id !== void 0 && !validId2(item.client_id) || !Array.isArray(item.content) || item.content.length !== 1 || !only(item.content[0], "type text text_elements") || item.content[0].type !== "text" || item.content[0].text !== prompt || !Array.isArray(item.content[0].text_elements) || item.content[0].text_elements.length) fail();
+          phase = "active";
+        } else if (item.type === "AgentMessage") {
+          if (!only(item, "type id phase content") || !validId2(item.id) || !["commentary", "final_answer"].includes(item.phase) || !Array.isArray(item.content) || item.content.length !== 1 || !only(item.content[0], "type text") || item.content[0].type !== "Text" || typeof item.content[0].text !== "string") fail();
+          mirror = { id: item.id, text: item.content[0].text, phase: item.phase };
+          phase = "reply";
+        } else if (item.type === "Reasoning") {
+          if (reasoning || !only(item, "type id summary_text raw_content") || !Array.isArray(item.summary_text) || !item.summary_text.every((text2) => typeof text2 === "string") || !Array.isArray(item.raw_content) || item.raw_content.length) fail();
+          unique(item.id);
+          reasoning = item.id;
+        } else if (item.type === "DynamicToolCall") {
+          const call = calls.get(item.id);
+          if (!call || call.custom || call.namespace || call.complete || item.tool !== call.name || !only(item, "type id tool arguments status content_items success duration") || !item.arguments || typeof item.arguments !== "object" || Array.isArray(item.arguments) || item.status !== "completed" || typeof item.success !== "boolean" || !only(item.duration, "secs nanos") || !count(item.duration.secs) || !count(item.duration.nanos) || item.duration.nanos >= 1e9 || !Array.isArray(item.content_items) || !item.content_items.every((entry) => only(entry, "type text") && entry.type === "inputText" && typeof entry.text === "string")) fail();
+          call.complete = true;
+        } else if (item.type === "McpToolCall") {
+          const call = calls.get(item.id);
+          const nested = !call && nestedId(item.id) && inCodeMode(true);
+          if (!(nested || call && !call.custom && !call.complete && call.namespace === "mcp__" + item.server && item.tool === call.name) || !toolName(item.server) || !toolName(item.tool) || row.metadata !== void 0 || !only(item, "type id server tool arguments readOnlyHint status result error duration") || !Object.hasOwn(item, "arguments") || item.readOnlyHint !== void 0 && typeof item.readOnlyHint !== "boolean" || !duration3(item.duration) || (item.status === "completed" ? !plain(item.result) || item.error !== void 0 || item.result.isError !== void 0 && typeof item.result.isError !== "boolean" : item.status !== "failed" || !plain(item.error) || typeof item.error.message !== "string" || item.result !== void 0)) fail();
+          if (nested) unique(item.id);
+          else call.complete = true;
+        } else if (item.type === "SubAgentActivity") {
+          if (!only(item, "type id kind agent_thread_id agent_path model reasoning_effort") || !threadId(item.agent_thread_id) || typeof item.agent_path !== "string" || !/^\/root\/[a-z0-9_]+(?:\/[a-z0-9_]+)*$/.test(item.agent_path)) fail();
+          if (item.kind === "started") {
+            const call = calls.get(item.id);
+            if (!call || call.custom || call.complete || call.namespace !== "collaboration" || call.name !== "spawn_agent" || ![item.model, item.reasoning_effort].every((value) => typeof value === "string" && value.length > 0 && value.length <= 256)) fail();
+            unique(item.agent_thread_id);
+            children.set(item.agent_thread_id, { path: item.agent_path, state: "active" });
+            call.complete = true;
+          } else if (item.kind === "interacted" || item.kind === "interrupted") {
+            const call = calls.get(item.id);
+            const child = children.get(item.agent_thread_id);
+            if (row.metadata !== void 0 || !call || call.custom || call.complete || call.namespace !== "collaboration" || (item.kind === "interrupted" ? call.name !== "interrupt_agent" : !["send_message", "followup_task"].includes(call.name)) || !child || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null) fail();
+            if (call.name === "followup_task") child.state = "active";
+            if (call.name === "interrupt_agent") child.state = "interrupted";
+            call.complete = true;
+          } else {
+            const child = children.get(item.agent_thread_id);
+            if (item.kind !== "completed" || !child || child.state !== "active" || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null || typeof item.id !== "string" || !item.id.startsWith("subagent-completed-") || !threadId(item.id.slice("subagent-completed-".length))) fail();
+            unique(item.id);
+            child.state = "completed";
+          }
+        } else if (item.type === "CollabAgentToolCall") {
+          const call = calls.get(item.id);
+          if (!call || call.custom || call.complete || call.namespace !== "collaboration" || call.name !== "wait_agent" || !only(item, "type id tool status sender_thread_id receiver_thread_ids receiver_agents agents_states") || item.tool !== "wait" || item.status !== "completed" || item.sender_thread_id !== session || !children.size || !Array.isArray(item.receiver_thread_ids) || item.receiver_thread_ids.length || !Array.isArray(item.receiver_agents) || item.receiver_agents.length || !plain(item.agents_states) || Object.keys(item.agents_states).length) fail();
+          call.complete = true;
+        } else if (item.type === "FileChange") {
+          if (row.metadata !== void 0 || !inCodeMode(true) || !nestedId(item.id) || !only(item, "type id changes status stdout stderr") || !["completed", "failed"].includes(item.status) || typeof item.stdout !== "string" || typeof item.stderr !== "string" || !plain(item.changes) || Object.keys(item.changes).length > 1024 || !Object.entries(item.changes).every(([file2, change]) => file2.length > 0 && file2.length <= 16384 && plain(change) && typeof change.type === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(change.type))) fail();
+          unique(item.id);
+        } else if (item.type === "CommandExecution") {
+          if (row.metadata !== void 0 || reasoning || !inCodeMode(true) || !only(item, "type id process_id command cwd parsed_cmd source status aggregated_output exit_code duration") || typeof item.id !== "string" || !/^exec-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(item.id) || item.source !== "unified_exec_startup" || !["completed", "failed"].includes(item.status) || item.status === "completed" && item.process_id === void 0 || item.process_id !== void 0 && (typeof item.process_id !== "string" || !/^\d{1,20}$/.test(item.process_id)) || !Array.isArray(item.command) || item.command.length !== 3 || !item.command.every((part) => typeof part === "string") || !commandWorkdir(item.cwd) || !Array.isArray(item.parsed_cmd) || !item.parsed_cmd.length || item.parsed_cmd.length > 128 || !item.parsed_cmd.every((entry) => {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry) || Object.getPrototypeOf(entry) !== Object.prototype) return false;
+            const command = entry;
+            return typeof command.type === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(command.type) && typeof command.cmd === "string";
+          }) || typeof item.aggregated_output !== "string" || !Number.isSafeInteger(item.exit_code) || item.exit_code < -1 || item.exit_code > 255 || !only(item.duration, "secs nanos") || !count(item.duration.secs) || !count(item.duration.nanos) || item.duration.nanos >= 1e9) fail();
+          unique(item.id);
+        } else if (item.type !== "ContextCompaction" || !only(item, "type id") || !validId2(item.id)) fail();
+      } else if (phase === "active" && row.type === "inter_agent_communication_metadata") {
+        if (turn || row.metadata !== void 0 || !children.size || calls.size || !only(p, "trigger_turn") || p.trigger_turn !== false) fail();
+        phase = "childMessage";
+      } else if (phase === "childMessage") {
+        const chat = p.internal_chat_message_metadata_passthrough, meta = row.metadata;
+        const source = chat?.content_item_metadata?.[0]?.provenance;
+        if (turn || row.type !== "response_item" || !only(p, "type id author recipient content internal_chat_message_metadata_passthrough") || p.type !== "agent_message" || p.recipient !== "/root" || [...children.values()].filter((child) => child.path === p.author).length !== 1 || !only(chat, "turn_id create_time content_item_metadata") || chat.turn_id !== id || !Number.isFinite(chat.create_time) || !Array.isArray(chat.content_item_metadata) || chat.content_item_metadata.length !== 1 || !only(chat.content_item_metadata[0], "provenance") || !only(source, "type namespace") || source.type !== "tool" || source.namespace !== "collaboration" || !Array.isArray(p.content) || p.content.length !== 1 || !only(p.content[0], "type text") || p.content[0].type !== "input_text" || typeof p.content[0].text !== "string" || !only(meta, "history_sequence sampled_through_sequence client_authored user_input_order") || meta.client_authored !== false || !count(meta.history_sequence) || !count(meta.sampled_through_sequence) || meta.history_sequence <= meta.sampled_through_sequence || !count(meta.user_input_order)) fail();
+        unique(p.id);
+        phase = "active";
+      } else if (phase === "active" && row.type === "response_item" && p.role === "developer") {
+        if (turn) fail();
+        if (!hookContext(row, id)) {
+          if (!completedCodeMode || calls.size || !hookContext(row, id, "exec.command_sessions", false)) fail();
+          phase = "commandWorld";
+        }
+        unique(p.id);
+      } else if (phase === "commandWorld") {
+        const state = p.state?.command_sessions;
+        if (row.type !== "world_state" || row.metadata !== void 0 || !only(p, "full state") || p.full !== false || !only(p.state, "command_sessions") || !only(state, "sessions omitted polling_unavailable") || !plain(state.sessions) || Object.keys(state.sessions).length > 128) fail();
+        const entries2 = Object.entries(state.sessions);
+        if (only(state, "sessions")) {
+          if (!entries2.length || !entries2.every(([key2, value]) => runningSessions.has(key2) && only(value, "status") && value.status === "Exited")) fail();
+          for (const [key2] of entries2) runningSessions.delete(key2);
+        } else {
+          if (!count(state.omitted) || typeof state.polling_unavailable !== "boolean" || !entries2.every(([key2, value]) => /^\d{1,20}$/.test(key2) && only(value, "session_id status in_use") && count(value.session_id) && value.session_id > 0 && String(value.session_id) === key2 && value.status === "Running" && typeof value.in_use === "boolean")) fail();
+          for (const [key2] of entries2) {
+            if (!runningSessions.has(key2) && runningSessions.size >= 65536) fail();
+            runningSessions.add(key2);
+          }
+        }
+        phase = "active";
+      } else if (phase === "active" && row.type === "world_state") {
+        if (!children.size || row.metadata !== void 0 || !only(p, "full state") || p.full !== false || !only(p.state, "environments") || !only(p.state.environments, "subagents") || typeof p.state.environments.subagents !== "string") fail();
+      } else if (phase === "active" && row.type === "response_item" && ["reasoning", "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output"].includes(p.type) && p.internal_chat_message_metadata_passthrough !== void 0) {
+        const chat = p.internal_chat_message_metadata_passthrough;
+        const meta = row.metadata;
+        if (turn || !only(chat, "turn_id create_time") || chat.turn_id !== id || chat.create_time !== void 0 && !Number.isFinite(chat.create_time) || !only(meta, "history_sequence sampled_through_sequence client_authored user_input_order fallback_token_limit_override") || meta.client_authored !== false || !count(meta.history_sequence) || !count(meta.sampled_through_sequence) || meta.history_sequence <= meta.sampled_through_sequence || meta.user_input_order !== void 0 && !count(meta.user_input_order) || meta.fallback_token_limit_override !== void 0 && !count(meta.fallback_token_limit_override)) fail();
+        if (p.type === "reasoning") {
+          if (p.id !== reasoning || !reasoning || !only(p, "type id summary content encrypted_content internal_chat_message_metadata_passthrough") || !Array.isArray(p.summary) || !p.summary.every((entry) => only(entry, "type text") && entry.type === "summary_text" && typeof entry.text === "string") || p.content !== null || p.encrypted_content !== null && typeof p.encrypted_content !== "string") fail();
+          reasoning = void 0;
+        } else if (p.type === "function_call" || p.type === "custom_tool_call") {
+          const custom3 = p.type === "custom_tool_call";
+          if (reasoning || !only(p, "type status id name call_id internal_chat_message_metadata_passthrough " + (custom3 ? "namespace input" : "namespace arguments")) || p.status !== "completed" || !toolName(p.name) || (custom3 ? !toolName(p.namespace) || typeof p.input !== "string" : typeof p.arguments !== "string")) fail();
+          if (!custom3 && p.namespace !== void 0 && !(p.namespace === "collaboration" && [
+            "spawn_agent",
+            "wait_agent",
+            "list_agents",
+            "send_message",
+            "followup_task",
+            "interrupt_agent"
+          ].includes(p.name) || p.namespace === "functions" && p.name === "wait" && completedCodeMode || typeof p.namespace === "string" && p.namespace.startsWith("mcp__") && toolName(p.namespace.slice(5)))) fail();
+          unique(p.id);
+          unique(p.call_id);
+          calls.set(p.call_id, {
+            name: p.name,
+            // These native parent controls have no item_completed mirror.
+            // Their bodies remain tool data and cannot identify an owner.
+            complete: custom3 || p.namespace === "collaboration" && p.name === "list_agents" || p.namespace === "functions" && p.name === "wait" && completedCodeMode,
+            custom: custom3,
+            ...p.namespace === void 0 ? {} : { namespace: p.namespace }
+          });
+        } else {
+          const custom3 = p.type === "custom_tool_call_output";
+          const call = calls.get(p.call_id);
+          if (!only(p, "type id call_id output internal_chat_message_metadata_passthrough") || !call?.complete || call.custom !== custom3 || !(typeof p.output === "string" || blocks(p.output))) fail();
+          unique(p.id);
+          if (call.custom && call.namespace === "functions" && call.name === "exec") completedCodeMode = true;
+          calls.delete(p.call_id);
+        }
+      } else if (phase === "reply") {
+        if (!mirror || p.id !== mirror.id || p.phase !== mirror.phase || turn?.role !== "assistant" || turn.captureBlocked || turn.codexTurnId !== id || p.status !== "completed" || row.metadata?.compaction_output !== void 0 || !row.metadata?.retained_source || p.content?.length !== 1 || (turn.partialProgress ? mirror.phase !== "commentary" : p.content[0].text !== mirror.text)) fail();
+        unique(p.id);
+        if (mirror.phase === "commentary" && validId2(row.metadata.retained_source.revision))
+          progress.set(p.id, row.metadata.retained_source.revision);
+        phase = mirror.phase === "commentary" ? "active" : "answered";
+        mirror = void 0;
+      } else if (phase === "active" && row.type === "compacted") {
+        if (!only(p, "message") || typeof p.message !== "string") fail();
+      } else if (phase === "active" && row.metadata?.compaction_output === true) {
+        if (turn?.role !== "assistant" || turn.captureBlocked || turn.phase !== "commentary" || turn.codexTurnId !== id || p.status !== "completed" || row.metadata.retained_source !== void 0) fail();
+        unique(p.id);
+        phase = "summary";
+      } else if (phase === "summary" && row.type === "compacted") {
+        const retained = p.retained_context;
+        const users = retained?.user_messages;
+        let current2 = 0, previousOrder = -1;
+        const orders = /* @__PURE__ */ new Set();
+        const knownOwners = Array.isArray(users) && users.length > 0 && users.length <= 65536 && users.every((entry) => {
+          if (!only(entry, "turn_id message_id revision order complete text") || !validId2(entry.turn_id) || !validId2(entry.message_id) || !validId2(entry.revision) || !count(entry.order) || entry.order <= previousOrder || typeof entry.complete !== "boolean" || typeof entry.text !== "string") return false;
+          previousOrder = entry.order;
+          orders.add(entry.order);
+          if (entry.turn_id === id) {
+            current2++;
+            return entry.message_id === ownerId && entry.order === ownerOrder && entry.complete === true && entry.revision === revision3 && entry.text === prompt;
+          }
+          return afterGap && entry.order < ownerOrder && entry.message_id !== ownerId && !!excluded?.(entry.turn_id);
+        });
+        const assistants = retained?.assistant_messages;
+        let assistantOrder = -1;
+        const assistantIds = /* @__PURE__ */ new Set();
+        const knownAssistants = assistants === void 0 || Array.isArray(assistants) && assistants.length <= 65536 && assistants.every((entry) => {
+          if (!only(entry, "turn_id message_id revision order complete text phase") || !validId2(entry.turn_id) || !validId2(entry.message_id) || entry.message_id === ownerId || assistantIds.has(entry.message_id) || !validId2(entry.revision) || !count(entry.order) || entry.order <= assistantOrder || orders.has(entry.order) || typeof entry.complete !== "boolean" || typeof entry.text !== "string" || !["commentary", "final_answer"].includes(entry.phase)) return false;
+          assistantOrder = entry.order;
+          assistantIds.add(entry.message_id);
+          return entry.turn_id === id ? entry.order > ownerOrder && entry.phase === "commentary" && progress.get(entry.message_id) === entry.revision : afterGap && entry.order < ownerOrder && !!excluded?.(entry.turn_id);
+        });
+        if (!retained || retained.incomplete !== false || retained.user_messages_incomplete !== false || !knownOwners || current2 !== 1 || !knownAssistants || p.resume_metadata?.last_started_turn_id !== id || !direct(p.resume_metadata.turn_attribution, id)) fail();
+        phase = "window";
+      } else if (phase !== "active" && phase !== "summary" && phase !== "answered" || turn || !(row.type === "event_msg" && (p.type === "token_count" || phase === "answered" && p.type === "task_complete") || row.type === "token_usage_record")) fail();
+      return "normal";
+    }
+  };
+}
+
 // packages/plugin-core/dist/state.js
 import { constants as constants2, promises as fs6 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-import path9 from "node:path";
+import path10 from "node:path";
 import os8 from "node:os";
 import crypto3 from "node:crypto";
 init_atomic_rename();
-var STATE_FILE = path9.join(os8.homedir(), ".config", "memlin", "state.json");
+var STATE_FILE = path10.join(os8.homedir(), ".config", "memlin", "state.json");
 function missing(error40) {
   return error40?.code === "ENOENT";
 }
-async function lockScopedDirectory(root, signal) {
-  if (!signal) return acquireScopedDirectory(root);
-  const candidate2 = await fs6.mkdtemp(path9.join(root, "pending-"));
+async function lockScopedDirectory(root2, signal) {
+  if (!signal) return acquireScopedDirectory(root2);
+  const candidate2 = await fs6.mkdtemp(path10.join(root2, "pending-"));
   const marker2 = process.pid + "." + crypto3.randomUUID();
   try {
-    await fs6.writeFile(path9.join(candidate2, marker2), "", { flag: "wx", mode: 384 });
-    return await acquireScopedDirectory(root, { signal, candidate: candidate2, marker: marker2 });
+    await fs6.writeFile(path10.join(candidate2, marker2), "", { flag: "wx", mode: 384 });
+    return await acquireScopedDirectory(root2, { signal, candidate: candidate2, marker: marker2 });
   } catch (error40) {
-    await fs6.unlink(path9.join(candidate2, marker2)).catch(() => {
+    await fs6.unlink(path10.join(candidate2, marker2)).catch(() => {
     });
     await fs6.rmdir(candidate2).catch(() => {
     });
     throw error40;
   }
 }
-async function acquireScopedDirectory(root, capture) {
-  const dir = path9.join(root, "write.lock");
-  const owner = path9.join(dir, capture?.marker ?? process.pid + "." + crypto3.randomUUID());
+async function acquireScopedDirectory(root2, capture) {
+  const dir = path10.join(root2, "write.lock");
+  const owner = path10.join(dir, capture?.marker ?? process.pid + "." + crypto3.randomUUID());
   const deadline = Date.now() + 5e3;
   for (; ; ) {
     capture?.signal.throwIfAborted();
@@ -28943,7 +29602,7 @@ async function acquireScopedDirectory(root, capture) {
             process.kill(Number(file2.split(".")[0]), 0);
           } catch (e) {
             if (e.code === "ESRCH") {
-              await fs6.unlink(path9.join(dir, file2));
+              await fs6.unlink(path10.join(dir, file2));
               await fs6.rmdir(dir);
             }
           }
@@ -28969,7 +29628,7 @@ async function acquireScopedDirectory(root, capture) {
   };
 }
 function promptOrigin(file2, stat, end, nativeTurn, rowHash) {
-  return hash2(JSON.stringify(["prompt-v2", path9.resolve(file2), stat.dev, stat.ino, end, nativeTurn ?? null, rowHash]));
+  return hash2(JSON.stringify(["prompt-v2", path10.resolve(file2), stat.dev, stat.ino, end, nativeTurn ?? null, rowHash]));
 }
 async function readState(strict = false) {
   try {
@@ -28981,7 +29640,7 @@ async function readState(strict = false) {
   }
 }
 async function writeState(state) {
-  await fs6.mkdir(path9.dirname(STATE_FILE), { recursive: true });
+  await fs6.mkdir(path10.dirname(STATE_FILE), { recursive: true });
   const tmp = `${STATE_FILE}.${process.pid}.tmp`;
   await fs6.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
   await atomicRename(tmp, STATE_FILE);
@@ -28992,7 +29651,7 @@ var LOCK_WAIT_MS = 2e3;
 var LOCK_RETRY_MS = 50;
 async function acquireStateLock() {
   const deadline = Date.now() + LOCK_WAIT_MS;
-  await fs6.mkdir(path9.dirname(LOCK_DIR), { recursive: true }).catch(() => {
+  await fs6.mkdir(path10.dirname(LOCK_DIR), { recursive: true }).catch(() => {
   });
   for (; ; ) {
     try {
@@ -29035,10 +29694,10 @@ function hash2(content) {
   return crypto3.createHash("sha256").update(content).digest("hex");
 }
 function getLastResolveForSession(state, sessionId, host) {
-  const primary = sessionId ? Object.hasOwn(state.last_resolves ?? {}, sessionId) ? state.last_resolves?.[sessionId] : state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0 : state.last_resolve?.session_id ? void 0 : state.last_resolve;
-  if (host === void 0) return primary;
-  if (primary?.host === host && (primary.session_id ?? null) === (sessionId ?? null))
-    return primary;
+  const primary2 = sessionId ? Object.hasOwn(state.last_resolves ?? {}, sessionId) ? state.last_resolves?.[sessionId] : state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0 : state.last_resolve?.session_id ? void 0 : state.last_resolve;
+  if (host === void 0) return primary2;
+  if (primary2?.host === host && (primary2.session_id ?? null) === (sessionId ?? null))
+    return primary2;
   if (!sessionId) return;
   const other = state.other_host_resolves?.[JSON.stringify([host, sessionId])];
   return other?.host === host && other.session_id === sessionId ? other : void 0;
@@ -29049,7 +29708,7 @@ function validResolveTime(entry) {
 }
 
 // packages/plugin-core/dist/transcript.js
-import path10 from "node:path";
+import path11 from "node:path";
 
 // packages/plugin-core/dist/delegated.js
 function isDelegatedHook(input) {
@@ -29125,7 +29784,8 @@ function codexSourceTurn(row, message, chat, sessionId) {
     if (!meta) return null;
     const source = object2(meta.retained_source);
     const id = object2(source?.id);
-    if (meta.retained_source != null && (!source || !id || source.complete !== true || typeof message.id !== "string" || !message.id || id.message_id !== message.id || id.role !== message.role || typeof id.turn_id !== "string" || !id.turn_id.trim())) return null;
+    const partialProgress = source?.complete === false && message.role === "assistant" && message.phase === "commentary" && message.status === "completed";
+    if (meta.retained_source != null && (!source || !id || !partialProgress && source.complete !== true || typeof message.id !== "string" || !message.id || id.message_id !== message.id || id.role !== message.role || typeof id.turn_id !== "string" || !id.turn_id.trim())) return null;
     for (const part of [meta, source, id]) {
       if (!part) continue;
       if (conflictingOwnerMetadata(part, sessionId) || part.role !== void 0 && part.role !== message.role || part.message_id !== void 0 && part.message_id !== message.id) return null;
@@ -29268,7 +29928,7 @@ function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = nu
   if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
     return blocked;
   if (includeHarnessMarker && codex && role === "user" && Array.isArray(attribution) && attribution.length > 0 && attribution.every(
-    (part, i) => part?.provenance?.type === "harness" && message.content[i]?.type === "input_text" && typeof message.content[i].text === "string"
+    (part, i) => (part?.provenance?.type === "harness" || part?.provenance?.type === "agents_md" && Object.keys(part.provenance).length === 1 && metadata?.content_item_kinds?.[i] === "agents_md.instructions") && message.content[i]?.type === "input_text" && typeof message.content[i].text === "string"
   ))
     return { role, content: "", phase: "unknown", ownerEvidence: false, harnessOnly: true };
   let ownerEvidence = !codex && role === "user";
@@ -29299,6 +29959,9 @@ function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = nu
         continue;
       }
       if (provenance?.type === "user") {
+        const kinds = metadata?.content_item_kinds;
+        if ([row, message, row.metadata, message.metadata, metadata, part, source, provenance].some((item) => item?.channel === "agent.goal_objective") || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== message.content.length || kinds[index] !== "user.text"))
+          return blocked;
         if ([row, message, metadata, part, source, provenance].some((item) => conflictingOwnerMetadata(item, sessionId))) return blocked;
         owned.push(text2);
       } else if ((provenance?.type === void 0 || provenance.type === "unknown" || provenance.type === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
@@ -29308,6 +29971,32 @@ function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = nu
     content = owned.length ? owned : unknown2;
   } else return null;
   if (typeof content === "string" ? !content.trim() : !content.length) return null;
+  if (codex && role === "assistant" && message.phase === "commentary" && message.status === "completed" && [row.metadata, message.metadata].some((meta) => meta?.retained_source?.complete === false)) {
+    if (!codexTurnId || typeof message.id !== "string" || row.metadata?.compaction_output !== void 0)
+      return blocked;
+    return {
+      role,
+      content: "",
+      phase: "commentary",
+      ownerEvidence: false,
+      partialProgress: true,
+      codexTurnId,
+      id: message.id
+    };
+  }
+  if (codex && row.metadata?.compaction_output === true) {
+    if (role !== "assistant" || !codexTurnId || message.status !== "completed" || !["commentary", "final_answer"].includes(message.phase) || row.metadata.retained_source !== void 0 || message.metadata?.retained_source !== void 0)
+      return blocked;
+    return {
+      role,
+      content: "",
+      phase: "commentary",
+      ownerEvidence: false,
+      compactionOutput: true,
+      codexTurnId,
+      ...typeof message.id === "string" ? { id: message.id } : {}
+    };
+  }
   const phase = message.phase === "final_answer" || message.stop_reason === "end_turn" ? "final" : message.phase === "commentary" || message.phase === "partial_answer" || message.stop_reason === "tool_use" || // Claude can stream text and tool requests as separate rows.
   // An explicit unfinished content block cannot close the turn.
   row.type === "assistant" && message.stop_reason === null || Array.isArray(content) && content.some((part) => part.type === "tool_use") ? "commentary" : "unknown";
@@ -29331,6 +30020,29 @@ function chatMetadata(message) {
   }
 }
 var CODEX_TURN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[47][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+function codexTokenCounts(value, native) {
+  const counts = object2(value);
+  const keys = ["input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens"];
+  if (native) keys.push("cache_write_input_tokens");
+  return !!counts && Object.keys(counts).length === keys.length && keys.every((key2) => Object.hasOwn(counts, key2) && Number.isSafeInteger(counts[key2]) && counts[key2] >= 0);
+}
+function passiveCodexUsageRecord(value, sessionId, turnId) {
+  const p = object2(value);
+  if (!p || !CODEX_TURN_ID.test(turnId) || p.turn_id !== turnId || !Object.hasOwn(p, "turn_id")) return false;
+  if (Object.keys(p).length === 1) return true;
+  const keys = [
+    "thread_id",
+    "session_id",
+    "turn_id",
+    "root_turn_id",
+    "response_id",
+    "model",
+    "usage",
+    "turn_token_usage",
+    "thread_token_usage"
+  ];
+  return Object.keys(p).length === keys.length && keys.every((k) => Object.hasOwn(p, k)) && CODEX_TURN_ID.test(sessionId) && sessionId !== turnId && p.thread_id === sessionId && p.session_id === sessionId && p.root_turn_id === turnId && typeof p.response_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(p.response_id) && p.response_id !== sessionId && p.response_id !== turnId && typeof p.model === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(p.model) && [p.usage, p.turn_token_usage, p.thread_token_usage].every((counts) => codexTokenCounts(counts, true));
+}
 function lateCommand(row, line, sessionId, previous) {
   const p = row.payload;
   const item = object2(p?.item);
@@ -29349,6 +30061,7 @@ function lateCommand(row, line, sessionId, previous) {
   ].includes(k)) && JSON.stringify(row) === line;
 }
 function codexInterruption(sessionId, usage, cwd, postGap) {
+  const first = postGap?.nativeFirst && cwd ? firstCodexSequence(sessionId, cwd, postGap.afterGap, postGap.excluded) : null;
   let eligible = true;
   let id;
   let previous;
@@ -29359,6 +30072,8 @@ function codexInterruption(sessionId, usage, cwd, postGap) {
   let answer;
   let contexts = 0;
   let retainedOnly = false;
+  let usageRecord = false;
+  let tokenCount = false;
   let delayed = false;
   const seen = /* @__PURE__ */ new Set();
   return {
@@ -29374,6 +30089,15 @@ function codexInterruption(sessionId, usage, cwd, postGap) {
       const reject = () => {
         eligible = false;
       };
+      let firstPart;
+      if (first) {
+        try {
+          firstPart = first.accept(row, turn);
+        } catch {
+          return reject();
+        }
+        if (!answer && (event === "token_count" && !usage(p) && !postGap?.pendingUsage?.(p) || row.type === "token_usage_record" && (!id || !passiveCodexUsageRecord(p, sessionId, id)))) return reject();
+      }
       if (postGap && (ended || !p || !id && !start || start && [p.turn_attribution?.turn_id, p.turn_attribution?.root_turn_id].some((value) => value !== void 0 && value !== p.turn_id))) return reject();
       if (!Number.isSafeInteger(row.ordinal) || row.ordinal < 0 || ordinal !== void 0 && row.ordinal !== ordinal + 1 || [row, p].some((part) => conflictingOwnerMetadata(part, sessionId)) || event === "turn_aborted") return reject();
       ordinal = row.ordinal;
@@ -29403,17 +30127,25 @@ function codexInterruption(sessionId, usage, cwd, postGap) {
       }
       const chat = chatMetadata(p);
       const raw = p?.internal_chat_message_metadata_passthrough;
-      if (chat === null || typeof raw === "string" && JSON.stringify(chat) !== raw || [row, p, chat].some((part) => part && [part.turn_id, part.root_turn_id].some((value) => value !== void 0 && value !== id)) || row.type === "turn_context" && (p?.turn_id !== id || p?.cwd !== void 0 && (!cwd || typeof p.cwd !== "string" || !path10.isAbsolute(p.cwd) || p.cwd.split(/[\\/]/).includes("..") || path10.normalize(p.cwd + path10.sep) !== path10.normalize(cwd + path10.sep)))) return reject();
-      if (postGap && (conflictingOwnerMetadata(chat, sessionId) || row.type === "turn_context" && (++contexts !== 1 || owners || !p?.cwd || JSON.stringify(row) !== line)))
+      if (chat === null || typeof raw === "string" && JSON.stringify(chat) !== raw || [row, p, chat].some((part) => part && [part.turn_id, part.root_turn_id].some((value) => value !== void 0 && value !== id)) || row.type === "turn_context" && (p?.turn_id !== id || p?.cwd !== void 0 && (!cwd || typeof p.cwd !== "string" || !path11.isAbsolute(p.cwd) || p.cwd.split(/[\\/]/).includes("..") || path11.normalize(p.cwd + path11.sep) !== path11.normalize(cwd + path11.sep)))) return reject();
+      if (postGap && (conflictingOwnerMetadata(chat, sessionId) || row.type === "turn_context" && firstPart !== "context" && (++contexts !== 1 || owners || !p?.cwd || JSON.stringify(row) !== line)))
         return reject();
       if (answer) {
-        const bound = row.type === "token_usage_record" && p && p.turn_id === id && Object.keys(p).every((name) => name === "turn_id");
-        if (turn || row.metadata !== void 0 || !bound && !(event === "token_count" && usage(p)) || JSON.stringify(row) !== line.replace(/("used_percent":\d+)\.0(?=[,}])/g, "$1")) return reject();
+        if (turn || !id || tokenCount || Object.keys(row).some((k) => !["type", "payload", "ordinal", "timestamp"].includes(k)) || row.timestamp !== void 0 && (typeof row.timestamp !== "string" || !Number.isFinite(Date.parse(row.timestamp)) || new Date(row.timestamp).toISOString() !== row.timestamp))
+          return reject();
+        if (row.type === "token_usage_record") {
+          if (usageRecord || !passiveCodexUsageRecord(p, sessionId, id) || p?.session_id !== void 0 && !row.timestamp || JSON.stringify(row) !== line)
+            return reject();
+          usageRecord = true;
+        } else {
+          if (event !== "token_count" || !usage(p) || JSON.stringify(row) !== line.replace(/("used_percent":\d+)\.0(?=[,}])/g, "$1")) return reject();
+          tokenCount = true;
+        }
         return;
       }
       if (!turn && row.type === "response_item" && (p?.role === "user" || p?.role === "assistant"))
         return reject();
-      if (postGap && turn?.harnessOnly) return reject();
+      if (postGap && turn?.harnessOnly && firstPart !== "environment") return reject();
       if (!turn || turn.harnessOnly) return;
       if (ended || turn.captureBlocked || turn.codexTurnId !== id || row.type !== "response_item" || !turn.id || turn.id.length > 128 || p?.id !== turn.id || seen.has(turn.id) || seen.size >= 65536)
         return reject();
@@ -29434,8 +30166,16 @@ function codexInterruption(sessionId, usage, cwd, postGap) {
         answer = p.content[0].text;
       }
     },
+    // A compact hook can see the first open turn before Stop. It has no
+    // reply to bind and cannot use this observation to confirm a save.
+    openRequest() {
+      return eligible && first?.active && id && !ended && !answer && contexts === 1 && owners === 1 && first.request.turnId === id ? first.request : null;
+    },
+    openOwner() {
+      return eligible && postGap && !postGap.previous && !postGap.verifiedBinding && id && !ended && !answer && contexts === 1 && owners === 1 && seen.size === 1 ? id : null;
+    },
     result() {
-      return eligible && second && id && owners && (!ended || answer) && (!postGap || retainedOnly || delayed) ? { id, owners, answer } : void 0;
+      return eligible && (!first || first.answered) && second && id && owners && (!ended || answer) && (!postGap || retainedOnly || delayed || postGap.verifiedBinding) ? { id, owners, answer } : void 0;
     }
   };
 }
@@ -29684,7 +30424,7 @@ var PRIVATE_ALLOWED_WRITES = [
 ];
 var DENIED_TTL_MS = 10 * 60 * 1e3;
 function stateFile() {
-  return path11.join(os9.homedir(), ".config", "memlin", "private-sessions.json");
+  return path12.join(os9.homedir(), ".config", "memlin", "private-sessions.json");
 }
 function claims(entry) {
   return entry?.claims?.length ? entry.claims : entry ? [entry] : [];
@@ -29702,10 +30442,10 @@ async function readPrivateState() {
   }
 }
 async function updatePrivateState(now, mutate, current2) {
-  const root = path11.join(path11.dirname(stateFile()), "private-state");
-  await fs7.mkdir(root, { recursive: true, mode: 448 });
+  const root2 = path12.join(path12.dirname(stateFile()), "private-state");
+  await fs7.mkdir(root2, { recursive: true, mode: 448 });
   const signal = AbortSignal.timeout(1250);
-  const release = await lockScopedDirectory(root, signal);
+  const release = await lockScopedDirectory(root2, signal);
   try {
     signal.throwIfAborted();
     const state = await readPrivateState();
@@ -29728,7 +30468,7 @@ async function writePrivateState(state, now) {
     if (entry.until !== null && entry.until <= now) delete state.accounts?.[id];
   }
   const file2 = stateFile();
-  await fs7.mkdir(path11.dirname(file2), { recursive: true });
+  await fs7.mkdir(path12.dirname(file2), { recursive: true });
   const tmp = `${file2}.${randomUUID5()}.tmp`;
   try {
     await fs7.writeFile(tmp, JSON.stringify(state, null, 2), { mode: 384, flag: "wx" });
@@ -29889,7 +30629,7 @@ async function restartCaptureFloor(file2, source, cursorStop) {
     const stat = await handle.stat();
     const bytes = source.bytes - 1;
     const lf = Buffer.alloc(1);
-    if (!stat.isFile() || !Number.isSafeInteger(bytes) || bytes <= 0 || (nativeCursor ? await cursorPrefixSize(handle, stat.size) : stat.size) !== source.bytes || source.transcript !== digest2(path11.resolve(file2)) || !/^[a-f0-9]{64}$/.test(source.sha256) || (await handle.read(lf, 0, 1, bytes)).bytesRead !== 1 || lf[0] !== 10) throw new CaptureVerificationError();
+    if (!stat.isFile() || !Number.isSafeInteger(bytes) || bytes <= 0 || (nativeCursor ? await cursorPrefixSize(handle, stat.size) : stat.size) !== source.bytes || source.transcript !== digest2(path12.resolve(file2)) || !/^[a-f0-9]{64}$/.test(source.sha256) || (await handle.read(lf, 0, 1, bytes)).bytesRead !== 1 || lf[0] !== 10) throw new CaptureVerificationError();
     const prefix = await fingerprintPrefix(handle, bytes, source.sha256);
     if (!await unchangedTranscript(handle, file2, stat)) throw new CaptureVerificationError();
     const floor = { ...prefix, bytes, at: Date.now() };
@@ -29925,10 +30665,10 @@ function isCursorTranscriptPath(file2) {
   return process.env.MEMLIN_HOST === "cursor" && /(?:^|[\\/])agent-transcripts[\\/]/.test(file2);
 }
 async function verifyCursorPath(file2, session, cwd) {
-  if (!session || !/^[a-zA-Z0-9_-]{1,128}$/.test(session) || !cwd || !path11.isAbsolute(cwd))
+  if (!session || !/^[a-zA-Z0-9_-]{1,128}$/.test(session) || !cwd || !path12.isAbsolute(cwd))
     throw new CaptureVerificationError();
-  const project = path11.resolve(cwd).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const expected = path11.join(
+  const project = path12.resolve(cwd).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const expected = path12.join(
     os9.homedir(),
     ".cursor",
     "projects",
@@ -30032,7 +30772,7 @@ async function sampleCaptureFloor(transcript) {
   return state.floors.sample;
 }
 function pendingPrivateFloors(sessionId) {
-  return path11.join(path11.dirname(stateFile()), "pending-private-floors", digest2(sessionId));
+  return path12.join(path12.dirname(stateFile()), "pending-private-floors", digest2(sessionId));
 }
 async function captureFloor(sessionId) {
   try {
@@ -30055,7 +30795,7 @@ var independent = /* @__PURE__ */ new WeakMap();
 var hasIndependentReceipt = (identity) => !!identity && independent.has(identity);
 async function bindIndependentReceipt(identity, host, file2, boundary, receipt) {
   const { sessionId, accountId } = identity;
-  if (process.env.MEMLIN_HOST !== host || !hasCaptureFloor(boundary) || !receipt.event || receipt.bytes < 128 || receipt.boundary !== INITIAL_BOUNDARY || identity.captureBoundary !== INITIAL_BOUNDARY || receipt.transcript !== digest2(path11.resolve(file2))) return false;
+  if (process.env.MEMLIN_HOST !== host || !hasCaptureFloor(boundary) || !receipt.event || receipt.bytes < 128 || receipt.boundary !== INITIAL_BOUNDARY || identity.captureBoundary !== INITIAL_BOUNDARY || receipt.transcript !== digest2(path12.resolve(file2))) return false;
   const alias = sessionIdFromTranscriptPath(file2);
   const snapshot = async () => {
     if (await currentCaptureBoundary(sessionId) !== boundary || (await readPrivateState()).floors?.[sessionId] !== void 0 || await captureLevel(sessionId, Date.now(), accountId) || alias && alias !== sessionId && (await captureFloor(alias) !== void 0 || await captureLevel(alias, Date.now(), accountId))) return null;
@@ -30068,10 +30808,10 @@ async function bindIndependentReceipt(identity, host, file2, boundary, receipt) 
 }
 async function checkNativeAliasFloor(file2, sessionId, handle, floor, signal) {
   const native = antigravityTranscriptId(file2);
-  const rollout = native === void 0 ? codexRollout.exec(path11.basename(file2)) : void 0;
+  const rollout = native === void 0 ? codexRollout.exec(path12.basename(file2)) : void 0;
   if (native === void 0 && !rollout) return;
   const id = rollout ? rollout[1] : native;
-  const alias = rollout ? path11.basename(file2, ".jsonl") : "transcript";
+  const alias = rollout ? path12.basename(file2, ".jsonl") : "transcript";
   if (!id || sessionId !== id || hasCaptureGap(rollout ? "codex" : "antigravity", alias) || await captureLevel(alias) || await captureLevel(id))
     throw new CaptureVerificationError();
   const legacy = await captureFloor(alias);
@@ -30100,11 +30840,29 @@ function hasCaptureFloor(boundary) {
 function needsFreshCheckpoint(boundary, receipt) {
   return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
+async function prefixIdentities(session, file2, floor, identity, signal) {
+  if (!session || !floor || process.env.MEMLIN_HOST !== "codex") return coveredIdentities();
+  const sealed = await sealedCodexVeto(session, file2, identity, signal);
+  const ids = coveredIdentities(true);
+  return { ...ids, veto: (id) => ids.possible(id) || !!sealed?.(id) };
+}
+function codexMessageIds(row) {
+  const p = row?.payload;
+  return [
+    row?.id,
+    row?.uuid,
+    p?.id,
+    p?.uuid,
+    row?.message?.id,
+    row?.metadata?.retained_source?.id?.message_id,
+    p?.metadata?.retained_source?.id?.message_id
+  ].filter((value) => typeof value === "string" && !!value);
+}
 async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal, suffix, index) {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(size) || size <= 0 || (floor?.bytes ?? 0) > size)
     throw new Error("Invalid transcript size");
-  const transcript = digest2(path11.resolve(transcriptPath));
+  const transcript = digest2(path12.resolve(transcriptPath));
   const boundary = digest2(JSON.stringify(floor ?? null));
   for (const source of sources) {
     if (source.transcript !== transcript || source.boundary !== boundary || !Number.isSafeInteger(source.bytes) || source.bytes <= (floor?.bytes ?? 0) || source.bytes > size)
@@ -30150,7 +30908,7 @@ async function verifyStandingPrefixes(file2, sessionId, boundary, markers, prior
   return guardPrefixes(file2, floor, markers, prior, signal, sealed);
 }
 async function guardPrefixes(file2, floor, markers, prior, signal, sealed) {
-  const transcript = digest2(path11.resolve(file2));
+  const transcript = digest2(path12.resolve(file2));
   const asSource = (candidate2) => {
     const point = candidate2;
     if (!verifiedFloorShape(point) || !point.bytes || point.bytes > floor.bytes)
@@ -30202,13 +30960,13 @@ var ActiveOwnerTurnError = class extends CaptureVerificationError {
   }
   async stillCurrent(file2) {
     const proof = activeFiles.get(this);
-    return !!proof && this.evidence.source.transcript === digest2(path11.resolve(file2)) && sameTranscript(proof.stat, await fs7.lstat(file2));
+    return !!proof && this.evidence.source.transcript === digest2(path12.resolve(file2)) && sameTranscript(proof.stat, await fs7.lstat(file2));
   }
   // Eligibility for a fresh full proof only. The caller must bind that
   // proof to both the original owner turn and this intermediate prefix.
   async canRecheckAppend(file2) {
     const proof = activeFiles.get(this);
-    if (proof?.host !== "codex" || process.env.MEMLIN_HOST !== "codex" || this.evidence.source.bytes !== proof.stat.size || this.evidence.source.transcript !== digest2(path11.resolve(file2))) return false;
+    if (proof?.host !== "codex" || process.env.MEMLIN_HOST !== "codex" || this.evidence.source.bytes !== proof.stat.size || this.evidence.source.transcript !== digest2(path12.resolve(file2))) return false;
     const next = await fs7.lstat(file2).catch(() => null);
     return !!next && boundedAppend(proof.stat, next);
   }
@@ -30332,6 +31090,11 @@ function turnScanner(prior, sessionId, cursor, allowed, signal, currentPrompt, s
       conflict = true;
     }
     const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true, sessionId);
+    if (native && ids?.veto && (turn?.codexTurnId || row?.type === "event_msg")) {
+      const turnId2 = turn?.codexTurnId ?? (row?.type === "event_msg" && row.payload?.type === "task_started" ? row.payload.turn_id : void 0);
+      if (typeof turnId2 === "string" && ids.veto(turnId2) || turn && codexMessageIds(row).some(ids.veto))
+        throw new CaptureVerificationError();
+    }
     pair?.observe(row, line, turn);
     if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
     if (!turn) return;
@@ -30420,11 +31183,14 @@ async function onlyLeadingSnapshots(handle, start, end, signal) {
   }
 }
 async function suffixReader(prior, sessionId, handle, size, start, cursor, signal, currentPrompt, select, ids, resume, cwd) {
-  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start <= 0 || !signal)
-    throw new CaptureVerificationError();
-  signal?.throwIfAborted();
   const scanner = turnScanner(prior, sessionId, cursor, select ? 1 : 0, signal, currentPrompt, select, ids, resume, cwd);
-  if (size > start) {
+  return recordReader(handle, size, start, signal, scanner);
+}
+async function recordReader(handle, size, start, signal, scanner, fromBeginning = false) {
+  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start < (fromBeginning ? 0 : 1) || !signal)
+    throw new CaptureVerificationError();
+  signal.throwIfAborted();
+  if (size > start && start > 0) {
     const boundary = Buffer.alloc(2);
     if ((await handle.read(boundary, 0, 2, start - 1)).bytesRead !== 2 || boundary[0] !== 10 && boundary[1] !== 10) throw new CaptureVerificationError();
   }
@@ -30463,6 +31229,9 @@ async function suffixReader(prior, sessionId, handle, size, start, cursor, signa
 }
 async function scanSuffix(prior, sessionId, handle, size, start, cursor, signal, currentPrompt, select, ids) {
   const reader = await suffixReader(prior, sessionId, handle, size, start, cursor, signal, currentPrompt, select, ids);
+  return readRecords(handle, size, start, signal, reader);
+}
+async function readRecords(handle, size, start, signal, reader) {
   const block = Buffer.alloc(Math.min(HASH_CHUNK_BYTES, size - start));
   for (let offset2 = start; offset2 < size; ) {
     signal?.throwIfAborted();
@@ -30473,28 +31242,120 @@ async function scanSuffix(prior, sessionId, handle, size, start, cursor, signal,
   }
   return reader.result();
 }
+async function nativeRestartTail(handle, from, end, maxBytes, signal, select, started) {
+  const edge = Buffer.alloc(2);
+  if (from && ((await handle.read(edge, 0, 2, from - 1)).bytesRead !== 2 || edge[0] !== 10 && edge[1] !== 10)) throw new CaptureVerificationError();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const retained = [];
+  let total = 0;
+  let count3 = 0;
+  let length = 0;
+  const parts = [];
+  const block = Buffer.alloc(HASH_CHUNK_BYTES);
+  while (end > from) {
+    signal.throwIfAborted();
+    const offset2 = Math.max(from, end - block.length);
+    const size = end - offset2;
+    if ((await handle.read(block, 0, size, offset2)).bytesRead !== size)
+      throw new CaptureVerificationError();
+    for (let right = size; right > 0; ) {
+      const lf = block.lastIndexOf(10, right - 1);
+      const left = lf + 1;
+      const piece = block.subarray(left, right);
+      length += piece.length;
+      if (length > MAX_SNAPSHOT_BYTES) throw new CaptureVerificationError();
+      if (lf < 0 && offset2 > from) {
+        parts.push(Buffer.from(piece));
+        break;
+      }
+      if (length) {
+        if (++count3 > 65536) throw new CaptureVerificationError();
+        signal.throwIfAborted();
+        const line = decoder.decode(parts.length ? Buffer.concat([piece, ...parts.reverse()]) : piece);
+        const selected = select(line, offset2 + left);
+        if (selected) {
+          total += Buffer.byteLength(selected) + 1;
+          if (total > maxBytes) throw new CaptureVerificationError();
+          retained.push(selected);
+        }
+        if (started()) return retained.reverse().join("\n");
+      }
+      length = 0;
+      parts.length = 0;
+      right = lf;
+    }
+    end = offset2;
+  }
+  return "";
+}
+async function checkFirstCodexTurn(handle, start, session, cwd) {
+  if (!start) return;
+  if (start > 64 * 1024) throw new CaptureVerificationError();
+  const prefix = Buffer.alloc(start);
+  if ((await handle.read(prefix, 0, start, 0)).bytesRead !== start || prefix.at(-1) !== 10)
+    throw new CaptureVerificationError();
+  const line = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(prefix.subarray(0, -1));
+  const row = JSON.parse(line);
+  const p = row?.payload;
+  if (JSON.stringify(row) === line && firstCodexHeader(row, session, cwd))
+    return { ordinal: 0, native: true };
+  if (row?.type !== "session_meta" || JSON.stringify(row) !== line || p?.id !== session || p.cwd !== cwd || p.source !== "cli" || p.originator !== "codex_cli_rs" || typeof p.cli_version !== "string" || !p.cli_version || p.timestamp !== row.timestamp || typeof row.timestamp !== "string" || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0 || Object.keys(row).some((k) => !["timestamp", "ordinal", "type", "payload"].includes(k)) || Object.keys(p).some((k) => !["id", "timestamp", "cwd", "originator", "cli_version", "source"].includes(k)))
+    throw new CaptureVerificationError();
+  return { ordinal: row.ordinal, native: false };
+}
+async function checkCodexRestart(handle, from, signal, candidate2) {
+  const { start, turnId, ids, veto } = candidate2;
+  if (start === from) return;
+  let footer;
+  let rows = 0;
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const reader = await recordReader(handle, start, from, signal, {
+    accept(bytes) {
+      if (!bytes.length) return;
+      const line = decoder.decode(bytes);
+      const row = JSON.parse(line);
+      const p = row?.payload;
+      if (++rows === 1 && candidate2.completed && JSON.stringify(row) === line && completedCodexFooter(row, candidate2.completed)) footer = row.ordinal;
+      else footer = void 0;
+      const nativeStart = row?.type === "event_msg" && p?.type === "task_started";
+      if (!row || typeof row !== "object" || Array.isArray(row) || nativeStart && (p.turn_id === turnId || p.root_turn_id === turnId) || (nativeStart || row.type === "response_item" && p?.type === "message") && JSON.stringify(row) !== line || codexMessageIds(row).some((id) => ids.has(id))) veto();
+    },
+    result() {
+    }
+  });
+  await readRecords(handle, start, from, signal, reader);
+  return rows === 1 ? footer : void 0;
+}
 function passiveCodexUsage(p) {
-  const only = (v, ...keys) => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k));
-  const count2 = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-  const positive = (n) => count2(n) && n > 0;
-  if (!only(p, "type", "info", "rate_limits") || p.type !== "token_count") return false;
+  return codexUsage(p, false);
+}
+function passiveCodexPendingUsage(p) {
+  return codexUsage(p, true);
+}
+function codexUsage(p, pending) {
+  const only2 = (v, ...keys) => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k));
+  const count3 = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  const positive = (n) => count3(n) && n > 0;
+  if (!only2(p, "type", "info", "rate_limits") || p.type !== "token_count") return false;
   const { info, rate_limits: limits } = p;
-  if (limits == null && (info === void 0 || only(info, "used") && count2(info.used))) return true;
-  if (!only(
-    info,
-    "total_token_usage",
-    "last_token_usage",
-    "model_context_window",
-    "last_usage_includes_reasoning"
-  )) return false;
-  const native = limits != null || Object.hasOwn(info, "last_usage_includes_reasoning");
-  const fields = ["input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens"];
-  if (native) fields.push("cache_write_input_tokens");
-  for (const usage of [info.total_token_usage, info.last_token_usage])
-    if (!only(usage, ...fields) || !fields.every((k) => count2(usage[k]))) return false;
-  if (native ? typeof info.last_usage_includes_reasoning !== "boolean" || !positive(info.model_context_window) : info.model_context_window != null && !count2(info.model_context_window)) return false;
-  if (limits == null) return true;
-  if (!only(
+  if (pending) {
+    if (info !== null || limits == null) return false;
+  } else {
+    if (limits == null && (info === void 0 || only2(info, "used") && count3(info.used))) return true;
+    if (!only2(
+      info,
+      "total_token_usage",
+      "last_token_usage",
+      "model_context_window",
+      "last_usage_includes_reasoning"
+    )) return false;
+    const native = limits != null || Object.hasOwn(info, "last_usage_includes_reasoning");
+    if (!codexTokenCounts(info.total_token_usage, native) || !codexTokenCounts(info.last_token_usage, native))
+      return false;
+    if (native ? typeof info.last_usage_includes_reasoning !== "boolean" || !positive(info.model_context_window) : info.model_context_window != null && !count3(info.model_context_window)) return false;
+    if (limits == null) return true;
+  }
+  if (!only2(
     limits,
     "limit_id",
     "limit_name",
@@ -30506,15 +31367,19 @@ function passiveCodexUsage(p) {
     "plan_type",
     "rate_limit_reached_type"
   )) return false;
-  const { primary, credits } = limits;
+  if (pending && limits.limit_id !== "codex") return false;
+  if (limits.limit_id === "codex" && limits.primary === null)
+    return limits.limit_name === null && limits.secondary === null && limits.credits === null && limits.individual_limit === null && limits.spend_control_reached === null && limits.plan_type === null && limits.rate_limit_reached_type === null;
+  const { primary: primary2, credits } = limits;
   const label = (v) => typeof v === "string" && /^[a-z][a-z0-9_-]{0,47}$/.test(v);
-  return label(limits.limit_id) && label(limits.plan_type) && limits.limit_name === null && limits.secondary === null && limits.individual_limit === null && limits.spend_control_reached === null && limits.rate_limit_reached_type === null && only(primary, "used_percent", "window_minutes", "resets_at") && typeof primary.used_percent === "number" && primary.used_percent >= 0 && primary.used_percent <= 100 && positive(primary.window_minutes) && positive(primary.resets_at) && only(credits, "has_credits", "unlimited", "balance") && typeof credits.has_credits === "boolean" && typeof credits.unlimited === "boolean" && typeof credits.balance === "string" && /^\d{1,20}(?:\.\d{1,20})?$/.test(credits.balance);
+  return label(limits.limit_id) && label(limits.plan_type) && limits.limit_name === null && limits.secondary === null && limits.individual_limit === null && limits.spend_control_reached === null && limits.rate_limit_reached_type === null && only2(primary2, "used_percent", "window_minutes", "resets_at") && typeof primary2.used_percent === "number" && primary2.used_percent >= 0 && primary2.used_percent <= 100 && positive(primary2.window_minutes) && positive(primary2.resets_at) && only2(credits, "has_credits", "unlimited", "balance") && typeof credits.has_credits === "boolean" && typeof credits.unlimited === "boolean" && typeof credits.balance === "string" && /^\d{1,20}(?:\.\d{1,20})?$/.test(credits.balance);
 }
 function passiveCodexRows(bytes, prior, active2, binding) {
-  const only = (value, ...names) => !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((key2) => names.includes(key2));
-  const count2 = (n) => Number.isSafeInteger(n) && n >= 0;
+  const only2 = (value, ...names) => !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((key2) => names.includes(key2));
+  const count3 = (n) => Number.isSafeInteger(n) && n >= 0;
   const empty2 = (v) => Array.isArray(v) && !v.length;
   const added = /* @__PURE__ */ new Set();
+  const responses = /* @__PURE__ */ new Set();
   let ordinal = binding.ordinal;
   try {
     if (bytes.at(-1) !== 10) return false;
@@ -30524,31 +31389,62 @@ function passiveCodexRows(bytes, prior, active2, binding) {
       const row = JSON.parse(line);
       const progress = row.type === "response_item";
       const normalized = progress ? line : line.replace(/("used_percent":\d+)\.0(?=[,}])/g, "$1");
-      if (JSON.stringify(row) !== normalized || !only(row, "type", "payload", "timestamp", "ordinal", "metadata") || row.timestamp !== void 0 && (typeof row.timestamp !== "string" || new Date(row.timestamp).toISOString() !== row.timestamp)) return false;
+      if (JSON.stringify(row) !== normalized || !only2(row, "type", "payload", "timestamp", "ordinal", "metadata") || row.timestamp !== void 0 && (typeof row.timestamp !== "string" || new Date(row.timestamp).toISOString() !== row.timestamp)) return false;
       const native = ordinal !== void 0;
       if (native) {
-        if (!row.timestamp || !count2(row.ordinal) || row.ordinal !== ordinal + 1) return false;
+        if (!row.timestamp || !count3(row.ordinal) || row.ordinal !== ordinal + 1) return false;
         ordinal = row.ordinal;
       } else if (row.ordinal !== void 0) return false;
       const p = row.payload;
+      if (row.type === "token_usage_record") {
+        if (!native || !binding.turnId || row.metadata !== void 0 || p?.session_id !== binding.sessionId || !passiveCodexUsageRecord(p, binding.sessionId, binding.turnId) || responses.has(p.response_id)) return false;
+        responses.add(p.response_id);
+        continue;
+      }
       if (row.type === "event_msg") {
         if (row.metadata !== void 0 || !passiveCodexUsage(p) || !native && p.rate_limits != null) return false;
         continue;
       }
-      if (!progress || !only(p, "type", "id", "role", "phase", "content", "status") || p.type !== "message" || p.role !== "assistant" || p.phase !== "commentary" || typeof p.id !== "string" || !/^[\w-]{1,128}$/.test(p.id) || prior.possible(p.id) || active2.possible(p.id) || added.has(p.id) || !Array.isArray(p.content) || p.content.length !== 1) return false;
+      if (!progress || !only2(p, "type", "id", "role", "phase", "content", "status") || p.type !== "message" || p.role !== "assistant" || p.phase !== "commentary" || typeof p.id !== "string" || !/^[\w-]{1,128}$/.test(p.id) || prior.possible(p.id) || active2.possible(p.id) || added.has(p.id) || !Array.isArray(p.content) || p.content.length !== 1) return false;
       const part = p.content[0];
       if (part?.type !== "output_text" || typeof part.text !== "string" || !part.text.trim()) return false;
       const meta = row.metadata;
       if (native) {
         const source = meta?.retained_source;
         const id = source?.id;
-        if (!binding.turnId || p.status !== "completed" || !only(part, "type", "text", "annotations", "logprobs") || !empty2(part.annotations) || !empty2(part.logprobs) || !only(meta, "history_sequence", "sampled_through_sequence", "retained_source", "client_authored", "user_input_order") || meta.client_authored !== false || !count2(meta.history_sequence) || !count2(meta.user_input_order) || !count2(meta.sampled_through_sequence) || meta.sampled_through_sequence > meta.history_sequence || !only(source, "id", "revision", "complete") || source.complete !== true || typeof source.revision !== "string" || !/^[\w-]{1,128}$/.test(source.revision) || !only(id, "message_id", "turn_id", "role") || id.message_id !== p.id || id.role !== p.role || id.turn_id !== binding.turnId) return false;
-      } else if (meta !== void 0 || p.status !== void 0 || !only(part, "type", "text")) return false;
+        if (!binding.turnId || p.status !== "completed" || !only2(part, "type", "text", "annotations", "logprobs") || !empty2(part.annotations) || !empty2(part.logprobs) || !only2(meta, "history_sequence", "sampled_through_sequence", "retained_source", "client_authored", "user_input_order") || meta.client_authored !== false || !count3(meta.history_sequence) || !count3(meta.user_input_order) || !count3(meta.sampled_through_sequence) || meta.sampled_through_sequence > meta.history_sequence || !only2(source, "id", "revision", "complete") || source.complete !== true || typeof source.revision !== "string" || !/^[\w-]{1,128}$/.test(source.revision) || !only2(id, "message_id", "turn_id", "role") || id.message_id !== p.id || id.role !== p.role || id.turn_id !== binding.turnId) return false;
+      } else if (meta !== void 0 || p.status !== void 0 || !only2(part, "type", "text")) return false;
       added.add(p.id);
     }
     return true;
   } catch {
     return false;
+  }
+}
+async function verifyCodexGapExtension(file2, sessionId, boundary, next, signal) {
+  const floor = await captureFloor(sessionId);
+  if (process.env.MEMLIN_HOST !== "codex" || !floor || !verifiedFloorShape(floor) || !verifiedFloorShape(next) || next.bytes <= floor.bytes || !floor.bytes || digest2(JSON.stringify(floor)) !== boundary || nativeTranscriptConflict("codex", file2, sessionId))
+    throw new CaptureVerificationError();
+  const handle = await fs7.open(file2, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW | fsConstants2.O_NONBLOCK);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size !== next.bytes) throw new CaptureVerificationError();
+    await checkNativeAliasFloor(file2, sessionId, handle, floor, signal);
+    const index = codexGapVeto();
+    const edge = Buffer.alloc(2);
+    const joined = (await handle.read(edge, 0, 2, floor.bytes - 1)).bytesRead === 2 && (edge[0] === 10 || edge[1] === 10);
+    await verifyPrefixes(handle, file2, stat.size, floor, [{
+      transcript: digest2(path12.resolve(file2)),
+      boundary,
+      bytes: next.bytes,
+      sha256: next.sha256
+    }], false, signal, { start: floor.bytes, consume: index.consume });
+    await checkNativeAliasFloor(file2, sessionId, handle, floor, signal);
+    if (await currentCaptureBoundary(sessionId) !== boundary || !await unchangedTranscript(handle, file2, stat))
+      throw new CaptureVerificationError();
+    return { from: boundary, encoded: joined ? index.encode() : "!" };
+  } finally {
+    await handle.close();
   }
 }
 async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn, recheck, legacyRead, stop) {
@@ -30587,7 +31483,7 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       checks.push(prefix);
     }
     const start = resume && prefix ? prefix.bytes : covered;
-    const ids = beforeResolve && !cursor && stat.size > start ? coveredIdentities() : void 0;
+    const ids = beforeResolve && !cursor && stat.size > start ? await prefixIdentities(sessionId, transcriptPath, floor, nativeIdentity, signal) : void 0;
     const reader = beforeResolve ? await suffixReader(
       sources,
       sessionId,
@@ -30748,7 +31644,8 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (retry && !sameTranscript(retry.snapshot, stat)) throw new CaptureVerificationError();
     const readSignal = retry?.deadline ?? (verification && selectRecord && !verification.after && covered ? turnReadSignal(verification.signal) : verification?.signal);
     let source;
-    const ids = verification && selectRecord && !cursor && covered && size > covered ? coveredIdentities() : void 0;
+    const veto = verification?.codexRestart && !cursor && floor && sessionId && process.env.MEMLIN_HOST === "codex" ? await sealedCodexVeto(sessionId, transcriptPath, verification.nativeIdentity, readSignal) : void 0;
+    const ids = verification && selectRecord && !cursor && covered && size > covered ? await prefixIdentities(sessionId, transcriptPath, floor, verification.nativeIdentity, readSignal) : void 0;
     if (verification) {
       const proofs = verification.openTurn ? [...verification.previous, verification.openTurn] : verification.previous;
       source = await verifyPrefixes(
@@ -30773,10 +31670,24 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (after && (!selectRecord || !verification.previous.includes(after)))
       throw new CaptureVerificationError();
     const streamed = !!verification && !!selectRecord && !after && !!covered && end - covered > scanBytes;
+    const first = verification?.firstCodexTurn;
+    if (first && (!verification?.codexRestart || !sessionId || floor || after || covered || cursor || range || end <= scanBytes || !readSignal || !selectRecord || stat.nlink !== 1 || process.env.MEMLIN_HOST !== "codex" || process.env.MEMLIN_SESSION_ID !== sessionId || path12.basename(transcriptPath) !== sessionId + ".jsonl" && codexRollout.exec(path12.basename(transcriptPath))?.[1] !== sessionId || await fs7.realpath(transcriptPath) !== transcriptPath || await fs7.realpath(first.cwd) !== first.cwd))
+      throw new CaptureVerificationError();
     let raw;
     const duplicate = verification?.coveredExchange && selectRecord && !after && !range && covered === size && verification.previous.find((prior) => prior.bytes === size);
     if (duplicate) {
       raw = "";
+    } else if (verification?.extendedRestart && verification.codexRestart && selectRecord && readSignal && !cursor && (floor || first) && !range && process.env.MEMLIN_HOST === "codex" && end - (after?.bytes ?? floor?.bytes ?? 0) > scanBytes) {
+      verification.clipped?.(end);
+      raw = await nativeRestartTail(
+        handle,
+        after?.bytes ?? floor?.bytes ?? 0,
+        end,
+        maxBytes,
+        readSignal,
+        selectRecord,
+        verification.codexRestart
+      );
     } else if (streamed) {
       verification.clipped?.(covered);
       verification.retainedFrom?.(covered);
@@ -30831,6 +31742,31 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
       const records = buffer.subarray(start);
       const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
       raw = selectRecord ? selectedRecordTail(records, offset2 + start, maxBytes, decoder, selectRecord, verification?.clipped) : decoder.decode(records);
+    }
+    const candidate2 = verification?.codexRestart?.();
+    if (first && !candidate2?.observe) throw new CaptureVerificationError();
+    if (candidate2 && (first || floor) && !cursor && selectRecord && process.env.MEMLIN_HOST === "codex") {
+      const header = first ? await checkFirstCodexTurn(handle, candidate2.start, sessionId, first.cwd) : void 0;
+      let priorOrdinal = header?.ordinal;
+      const footer = !first ? await checkCodexRestart(handle, floor.bytes, readSignal, candidate2) : void 0;
+      if (footer !== void 0) priorOrdinal = footer;
+      if (veto && (veto(candidate2.turnId) || [...candidate2.ids].some(veto))) candidate2.veto();
+      if (candidate2.observe) {
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        const reader = await recordReader(handle, end, candidate2.start, readSignal, {
+          accept(bytes) {
+            if (!bytes.length) return;
+            const line = decoder.decode(bytes);
+            if (priorOrdinal !== void 0 && JSON.parse(line)?.ordinal !== priorOrdinal + 1)
+              throw new CaptureVerificationError();
+            priorOrdinal = void 0;
+            candidate2.observe(line, !!header?.native, !first && (candidate2.start === floor.bytes || footer !== void 0));
+          },
+          result() {
+          }
+        }, !!first);
+        await readRecords(handle, end, candidate2.start, readSignal, reader);
+      }
     }
     await checkNativeAliasFloor(transcriptPath, sessionId, handle, floor, verification?.signal);
     if (source && sessionId && await currentCaptureBoundary(sessionId, verification?.nativeIdentity) !== source.boundary)
@@ -30906,7 +31842,7 @@ async function markPrivateTranscript(sessionId, transcriptPath, now = Date.now()
     [...ids].map(async (id) => {
       const dir = pendingPrivateFloors(id);
       await fs7.mkdir(dir, { recursive: true, mode: 448 });
-      return fs7.mkdtemp(path11.join(dir, "pending-"));
+      return fs7.mkdtemp(path12.join(dir, "pending-"));
     })
   );
   const floor = await sampleCaptureFloor(transcriptPath);
@@ -30930,7 +31866,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.94";
+  cachedAgentVersion = "0.1.95";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -32452,8 +33388,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path35 = `/feeds/${encodeURIComponent(key2)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path35, void 0, {
+    const path36 = `/feeds/${encodeURIComponent(key2)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path36, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -32595,10 +33531,10 @@ async function withStopRemainder(deadlineAt, work) {
 // packages/plugin-core/dist/client.js
 init_auth_refusal();
 function globalConfigFilePath() {
-  return process.env.MEMLIN_CONFIG_FILE || path13.join(os12.homedir(), ".config", "memlin", "config.json");
+  return process.env.MEMLIN_CONFIG_FILE || path14.join(os12.homedir(), ".config", "memlin", "config.json");
 }
-var CONFIG_DIR = path13.join(os12.homedir(), ".config", "memlin");
-var TOKEN_FILE = path13.join(CONFIG_DIR, "token.json");
+var CONFIG_DIR = path14.join(os12.homedir(), ".config", "memlin");
+var TOKEN_FILE = path14.join(CONFIG_DIR, "token.json");
 async function readConfig() {
   try {
     const raw = await fs9.readFile(globalConfigFilePath(), "utf8");
@@ -32727,25 +33663,25 @@ init_dist();
 import { randomUUID as randomUUID9 } from "node:crypto";
 import { constants as constants5, promises as fs13 } from "node:fs";
 import os14 from "node:os";
-import path20 from "node:path";
+import path21 from "node:path";
 
 // packages/plugin-core/dist/light/fs.js
 init_dist();
 import { promises as fsp, constants as constants4 } from "node:fs";
 import { createHash as createHash6 } from "node:crypto";
-import path14 from "node:path";
+import path15 from "node:path";
 var O_NOFOLLOW = constants4.O_NOFOLLOW ?? 0;
 var LIGHT_READ_FLAGS = constants4.O_RDONLY | O_NOFOLLOW;
 
 // packages/plugin-core/dist/light/native-plan-sources.js
-import path16 from "node:path";
+import path17 from "node:path";
 import { createHash as createHash8 } from "node:crypto";
 
 // packages/plugin-core/dist/plan-holds.js
 import { createHash as createHash7 } from "node:crypto";
-import path15 from "node:path";
+import path16 from "node:path";
 function holdKey(file2) {
-  const abs = path15.resolve(file2);
+  const abs = path16.resolve(file2);
   return createHash7("sha256").update(process.platform === "win32" ? abs.toLowerCase() : abs).digest("hex");
 }
 
@@ -32757,14 +33693,14 @@ init_workspace_binding();
 
 // packages/plugin-core/dist/project-resolver.js
 import { randomUUID as randomUUID8 } from "node:crypto";
-import { existsSync, promises as fs11, readdirSync as readdirSync2, readFileSync as readFileSync4, lstatSync } from "node:fs";
-import path18 from "node:path";
+import { existsSync, promises as fs11, readdirSync as readdirSync2, readFileSync as readFileSync4, lstatSync as lstatSync2 } from "node:fs";
+import path19 from "node:path";
 init_workspace_binding();
 
 // packages/plugin-core/dist/auto-bind.js
 init_workspace_binding();
 import { promises as fs10 } from "node:fs";
-import path17 from "node:path";
+import path18 from "node:path";
 
 // packages/plugin-core/dist/project-resolver.js
 init_companion_client();
@@ -32812,7 +33748,7 @@ function accountBindingHazard(r, opts = {}) {
   return "none";
 }
 async function resolveProject(api, cwd, configProjectId, planOwner) {
-  const absCwd = path18.resolve(cwd);
+  const absCwd = path19.resolve(cwd);
   const remotes = detectGitRemotes(cwd);
   const hasGitRemote = remotes.length > 0;
   const challenge = planOwner ? randomUUID8() : void 0;
@@ -32880,28 +33816,28 @@ async function resolveProject(api, cwd, configProjectId, planOwner) {
 }
 function readGitRemote(cwd) {
   const read2 = (file2) => {
-    const stat = lstatSync(file2);
+    const stat = lstatSync2(file2);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024)
       throw new Error("Unsupported Git metadata");
     return readFileSync4(file2, "utf8");
   };
   try {
-    let root = path18.resolve(cwd);
+    let root2 = path19.resolve(cwd);
     for (; ; ) {
-      const marker2 = path18.join(root, ".git");
+      const marker2 = path19.join(root2, ".git");
       if (existsSync(marker2)) {
-        const info = lstatSync(marker2);
+        const info = lstatSync2(marker2);
         if (info.isSymbolicLink()) return null;
         let directory = marker2;
         if (info.isFile()) {
           const match = /^gitdir:\s*(.+)$/m.exec(read2(marker2));
           if (!match) return null;
-          directory = path18.resolve(root, match[1].trim());
+          directory = path19.resolve(root2, match[1].trim());
         }
-        const common2 = path18.join(directory, "commondir");
-        if (existsSync(common2)) directory = path18.resolve(directory, read2(common2).trim());
+        const common2 = path19.join(directory, "commondir");
+        if (existsSync(common2)) directory = path19.resolve(directory, read2(common2).trim());
         let origin = false;
-        for (const line of read2(path18.join(directory, "config")).split(/\r?\n/)) {
+        for (const line of read2(path19.join(directory, "config")).split(/\r?\n/)) {
           if (/^\s*\[/.test(line)) origin = /^\s*\[remote\s+"origin"\]\s*(?:[#;].*)?$/.test(line);
           else if (origin) {
             const match = /^\s*url\s*=\s*(.*?)\s*$/.exec(line);
@@ -32910,9 +33846,9 @@ function readGitRemote(cwd) {
         }
         return null;
       }
-      const parent = path18.dirname(root);
-      if (parent === root) return null;
-      root = parent;
+      const parent = path19.dirname(root2);
+      if (parent === root2) return null;
+      root2 = parent;
     }
   } catch {
     return null;
@@ -32931,8 +33867,8 @@ function detectGitRemotes(cwd) {
         continue;
       }
       scanned++;
-      const child = path18.join(cwd, entry.name);
-      if (!existsSync(path18.join(child, ".git"))) continue;
+      const child = path19.join(cwd, entry.name);
+      if (!existsSync(path19.join(child, ".git"))) continue;
       const remote = readGitRemote(child);
       if (remote && !out.includes(remote)) out.push(remote);
     }
@@ -32950,7 +33886,7 @@ function effectiveAccountId(input) {
 // packages/plugin-core/dist/local-scan.js
 import { promises as fs12 } from "node:fs";
 import { existsSync as existsSync2 } from "node:fs";
-import path19 from "node:path";
+import path20 from "node:path";
 import os13 from "node:os";
 import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 
@@ -33070,7 +34006,7 @@ async function planGeneration(file2) {
 }
 function revisionHeld(state, file2, digest3) {
   const hold = state.plan_sync_holds?.[holdKey(file2)];
-  const pending = state.plan_push_queue?.[path20.resolve(file2)];
+  const pending = state.plan_push_queue?.[path21.resolve(file2)];
   return !!hold && hold.revision !== digest3 || !!pending;
 }
 function acknowledgeRevision(s, file2, digest3) {
@@ -33078,11 +34014,11 @@ function acknowledgeRevision(s, file2, digest3) {
   if (s.plan_sync_holds?.[key2]?.revision === digest3) delete s.plan_sync_holds[key2];
 }
 async function planSpelling(file2) {
-  const abs = path20.resolve(file2);
+  const abs = path21.resolve(file2);
   const folded = (p) => p.normalize("NFC").toLowerCase();
   const disk = await fs13.realpath(abs).catch(async () => {
-    const dir = await fs13.realpath(path20.dirname(abs)).catch(() => null);
-    return dir ? path20.join(dir, path20.basename(abs)) : abs;
+    const dir = await fs13.realpath(path21.dirname(abs)).catch(() => null);
+    return dir ? path21.join(dir, path21.basename(abs)) : abs;
   });
   if (abs === disk || folded(abs) !== folded(disk)) return abs;
   const entry = await fs13.lstat(abs).catch(() => null);
@@ -33120,11 +34056,11 @@ async function pushPlanFile(api, file2, opts = {}) {
   if (!body.trim()) {
     throw new Error("plan body is empty");
   }
-  const relPath = path20.relative(homeBase(opts.host), file2);
+  const relPath = path21.relative(homeBase(opts.host), file2);
   const existing = state.documents[relPath];
   const targetDocId = resolveTargetDocId(existing, existingBinding);
   if (claim) await verifyClaim(file2, claim, raw, targetDocId);
-  const directory = hash2(path20.resolve(plansDir(opts.host)));
+  const directory = hash2(path21.resolve(plansDir(opts.host)));
   if (existing?.document_id && matchesSync(existing, directory, hash2(raw))) {
     if (!claim && state.plan_sync_holds?.[holdKey(file2)]) {
       await updateState((s) => acknowledgeRevision(s, file2, hash2(raw)), { requireLock: true });
@@ -33257,7 +34193,7 @@ async function reconcileKnownPlans(api, opts = {}) {
   const now = opts.now ?? Date.now();
   let light;
   opts.signal?.throwIfAborted();
-  const directory = hash2(path20.resolve(plansDir(opts.host)));
+  const directory = hash2(path21.resolve(plansDir(opts.host)));
   let entries2;
   try {
     if (!(await fs13.lstat(plansDir(opts.host))).isDirectory())
@@ -33270,7 +34206,7 @@ async function reconcileKnownPlans(api, opts = {}) {
   for (const f of entries2) {
     opts.signal?.throwIfAborted();
     if (!f.endsWith(".md")) continue;
-    const abs = path20.join(plansDir(opts.host), f);
+    const abs = path21.join(plansDir(opts.host), f);
     let raw;
     let mtimeMs;
     try {
@@ -33281,7 +34217,7 @@ async function reconcileKnownPlans(api, opts = {}) {
     } catch {
       continue;
     }
-    const relPath = path20.relative(homeBase(opts.host), abs);
+    const relPath = path21.relative(homeBase(opts.host), abs);
     const tracked = state.documents[relPath]?.document_id;
     const { binding } = parsePlanFile(raw);
     const isKnown = Boolean(tracked) || Boolean(binding?.documentId);
@@ -33317,9 +34253,9 @@ async function reconcileKnownPlans(api, opts = {}) {
 var queuedUpload = /* @__PURE__ */ Symbol("queued plan claim");
 async function planSeal(owner, file2, entry) {
   const { ctx } = owner;
-  const cwd = path20.resolve(owner.cwd);
+  const cwd = path21.resolve(owner.cwd);
   const proof = entry.receipt;
-  if (!proof || !proof.generation || proof.generation !== await planGeneration(file2) || entry.cwd !== cwd || ctx.privateSession || process.env.MEMLIN_HOST !== "claude-code" || await fs13.realpath(path20.dirname(file2)) !== path20.dirname(file2) || path20.dirname(file2) !== path20.resolve(explicitHost("claude-code").plansDir()) || !file2.endsWith(".md") || !proof.projectId || !proof.accountId || await captureLevel(entry.session_id, Date.now(), proof.accountId) === "private") throw new PlanRevisionHeld();
+  if (!proof || !proof.generation || proof.generation !== await planGeneration(file2) || entry.cwd !== cwd || ctx.privateSession || process.env.MEMLIN_HOST !== "claude-code" || await fs13.realpath(path21.dirname(file2)) !== path21.dirname(file2) || path21.dirname(file2) !== path21.resolve(explicitHost("claude-code").plansDir()) || !file2.endsWith(".md") || !proof.projectId || !proof.accountId || await captureLevel(entry.session_id, Date.now(), proof.accountId) === "private") throw new PlanRevisionHeld();
   const config2 = await readConfig();
   if (!config2) throw new PlanRevisionHeld();
   const pin = applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
@@ -33362,7 +34298,7 @@ async function verifyClaim(file2, claim, raw, target) {
   const queued = state.plan_push_queue?.[file2];
   if (queued?.receipt?.seal !== proof.seal || queued?.claimed_at !== entry.claimed_at || state.plan_sync_holds?.[holdKey(file2)]) throw new PlanRevisionHeld();
   const binding = parsePlanFile(raw).binding;
-  const tracked = state.documents[path20.relative(homeBase(), file2)];
+  const tracked = state.documents[path21.relative(homeBase(), file2)];
   if (proof.targetVersion !== null && proof.targetVersion !== tracked?.version_number || binding && binding.projectId !== proof.projectId || binding && tracked?.document_id && tracked.document_id !== binding.documentId || resolveTargetDocId(tracked, binding) !== target) throw new PlanRevisionHeld();
 }
 async function stampPlanFile(file2, binding, pushedRaw) {
@@ -33407,12 +34343,12 @@ function parsePlanFile(raw) {
 import { createHash as createHash9 } from "node:crypto";
 import { promises as fs14 } from "node:fs";
 import os15 from "node:os";
-import path21 from "node:path";
+import path22 from "node:path";
 init_dist();
 function marker(scope) {
   const { serviceUrl, userId, accountId, projectId, host, sessionId, workspaceRoot } = scope;
   const valid = (id2) => typeof id2 === "string" && !!id2.trim() && id2.trim() === id2;
-  if (!isCheckpointNativeHost(host) || !isRawCheckpointSessionId(sessionId) || workspaceRoot !== void 0 && (projectId !== null || !path21.isAbsolute(workspaceRoot)) || !valid(userId) || !valid(accountId) || projectId !== null && !valid(projectId))
+  if (!isCheckpointNativeHost(host) || !isRawCheckpointSessionId(sessionId) || workspaceRoot !== void 0 && (projectId !== null || !path22.isAbsolute(workspaceRoot)) || !valid(userId) || !valid(accountId) || projectId !== null && !valid(projectId))
     throw new Error("Unverified memory capture scope");
   const service = new URL(serviceUrl);
   if (!/^https?:$/.test(service.protocol) || service.username || service.password || service.search || service.hash)
@@ -33423,12 +34359,12 @@ function marker(scope) {
       service.href.replace(/\/+$/, ""),
       canonical(userId),
       canonical(accountId),
-      workspaceRoot === void 0 ? projectId && canonical(projectId) : ["workspace", path21.resolve(workspaceRoot)],
+      workspaceRoot === void 0 ? projectId && canonical(projectId) : ["workspace", path22.resolve(workspaceRoot)],
       host,
       sessionId
     ])
   ).digest("hex");
-  return path21.join(os15.homedir(), ".config", "memlin", "automatic-capture", id);
+  return path22.join(os15.homedir(), ".config", "memlin", "automatic-capture", id);
 }
 async function checkDirectory(dir) {
   const stat = await fs14.lstat(dir);
@@ -33438,7 +34374,7 @@ async function checkDirectory(dir) {
 async function automaticCaptureDenied(scope) {
   try {
     const file2 = marker(scope);
-    await checkDirectory(path21.dirname(file2));
+    await checkDirectory(path22.dirname(file2));
     await fs14.lstat(file2);
     return true;
   } catch (error40) {
@@ -33448,8 +34384,8 @@ async function automaticCaptureDenied(scope) {
 async function denyAutomaticCapture(scope) {
   const file2 = marker(scope);
   if (await captureLevel(scope.sessionId, Date.now(), scope.accountId)) return;
-  await fs14.mkdir(path21.dirname(file2), { recursive: true, mode: 448 });
-  await checkDirectory(path21.dirname(file2));
+  await fs14.mkdir(path22.dirname(file2), { recursive: true, mode: 448 });
+  await checkDirectory(path22.dirname(file2));
   try {
     await fs14.writeFile(file2, "", { flag: "wx", mode: 384 });
   } catch (error40) {
@@ -33527,14 +34463,14 @@ init_atomic_rename();
 import crypto5 from "node:crypto";
 import { promises as fs15 } from "node:fs";
 import os16 from "node:os";
-import path22 from "node:path";
+import path23 from "node:path";
 var BUNDLE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
 
 // packages/plugin-core/dist/remote-session-hook.js
 init_dist();
 import { promises as fs16 } from "node:fs";
 import os17 from "node:os";
-import path23 from "node:path";
+import path24 from "node:path";
 import { createHash as createHash10, randomUUID as randomUUID10 } from "node:crypto";
 init_companion_client();
 function remoteHookEventId(input, phase) {
@@ -33543,14 +34479,14 @@ function remoteHookEventId(input, phase) {
   const digest3 = createHash10("sha256").update(JSON.stringify([input.session_id, phase, invocation])).digest("hex");
   return `${digest3.slice(0, 8)}-${digest3.slice(8, 12)}-4${digest3.slice(13, 16)}-8${digest3.slice(17, 20)}-${digest3.slice(20, 32)}`;
 }
-async function remoteHookRootAllowed(cwd, settingsPath = path23.join(os17.homedir(), ".config/memlin/remote-control.json")) {
+async function remoteHookRootAllowed(cwd, settingsPath = path24.join(os17.homedir(), ".config/memlin/remote-control.json")) {
   try {
     const config2 = JSON.parse(await fs16.readFile(settingsPath, "utf8"));
     if (config2.enabled !== true || !Array.isArray(config2.workspace_roots)) return false;
-    const root = await fs16.realpath(cwd);
+    const root2 = await fs16.realpath(cwd);
     return (await Promise.all(
       config2.workspace_roots.filter((r) => typeof r === "string").map((r) => fs16.realpath(r).catch(() => null))
-    )).includes(root);
+    )).includes(root2);
   } catch {
     return false;
   }
@@ -33631,11 +34567,11 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false, s
 
 // packages/plugin-core/dist/light-worker.js
 import { spawn } from "node:child_process";
-import path24 from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import path25 from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 function startLightWorker(cwd, payload) {
-  const directory = path24.dirname(fileURLToPath2(import.meta.url));
-  const worker = path24.basename(directory) === "hooks" || path24.basename(directory) === "cli" ? path24.resolve(directory, "../cli/light-worker.js") : path24.join(directory, "cli/light-worker.js");
+  const directory = path25.dirname(fileURLToPath3(import.meta.url));
+  const worker = path25.basename(directory) === "hooks" || path25.basename(directory) === "cli" ? path25.resolve(directory, "../cli/light-worker.js") : path25.join(directory, "cli/light-worker.js");
   const child = spawn(process.execPath, [worker, JSON.stringify({ cwd, payload })], {
     cwd,
     stdio: "ignore",
@@ -33659,7 +34595,7 @@ init_dist();
 import { constants as constants6, promises as fs17 } from "node:fs";
 import { createHash as createHash11, randomUUID as randomUUID11 } from "node:crypto";
 import os18 from "node:os";
-import path25 from "node:path";
+import path26 from "node:path";
 init_atomic_rename();
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
@@ -33700,7 +34636,7 @@ var CheckpointJournal = class {
   root;
   directory;
   checkpointHost;
-  constructor(identity, root = path25.join(os18.homedir(), ".config", "memlin", "checkpoint-writes")) {
+  constructor(identity, root2 = path26.join(os18.homedir(), ".config", "memlin", "checkpoint-writes")) {
     const url2 = new URL(identity.serviceUrl);
     if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !isRawCheckpointSessionId(identity.sessionId))
       throw new Error("Invalid checkpoint journal identity");
@@ -33709,8 +34645,8 @@ var CheckpointJournal = class {
       this.checkpointHost = nativeHosts.find((host) => nativeCheckpointId(identity, host) === identity.checkpointId);
       if (!this.checkpointHost) throw new CheckpointRecoveryConflict();
     }
-    this.root = root;
-    this.directory = path25.join(root, checkpointFingerprint(this.identity));
+    this.root = root2;
+    this.directory = path26.join(root2, checkpointFingerprint(this.identity));
   }
   assertScope(input) {
     if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId || input.checkpointId !== this.identity.checkpointId)
@@ -33769,7 +34705,7 @@ var CheckpointJournal = class {
       if (!/^[a-f0-9]{64}\.json$/.test(name))
         throw new Error("Invalid checkpoint journal filename");
       const handle = await fs17.open(
-        path25.join(this.directory, name),
+        path26.join(this.directory, name),
         constants6.O_RDONLY | constants6.O_NOFOLLOW
       );
       try {
@@ -33802,7 +34738,7 @@ var CheckpointJournal = class {
     if (pending.some((item) => item.id === id)) return id;
     if (pending.length >= 8) throw new Error("Checkpoint journal capacity exceeded");
     await this.safeDirectory(true);
-    const temporary = path25.join(this.directory, `${id}.${randomUUID11()}.tmp`);
+    const temporary = path26.join(this.directory, `${id}.${randomUUID11()}.tmp`);
     const handle = await fs17.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
@@ -33810,13 +34746,13 @@ var CheckpointJournal = class {
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path25.join(this.directory, `${id}.json`));
+    await atomicRename(temporary, path26.join(this.directory, `${id}.json`));
     return id;
   }
   async acknowledge(id) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint journal acknowledgement");
     if (!await this.safeDirectory(false)) return;
-    await fs17.unlink(path25.join(this.directory, `${id}.json`)).catch((error40) => {
+    await fs17.unlink(path26.join(this.directory, `${id}.json`)).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
     });
   }
@@ -33870,8 +34806,8 @@ function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
 }
 var CheckpointInputJournal = class extends CheckpointJournal {
-  constructor(identity, root = path25.join(os18.homedir(), ".config", "memlin", "checkpoint-inputs")) {
-    super(identity, root);
+  constructor(identity, root2 = path26.join(os18.homedir(), ".config", "memlin", "checkpoint-inputs")) {
+    super(identity, root2);
   }
   captureGuards() {
     return this.directory + ".capture";
@@ -33905,7 +34841,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async readGuard() {
     if (!await this.safeDirectory(false)) return null;
     const handle = await fs17.open(
-      path25.join(this.directory, "read-guard"),
+      path26.join(this.directory, "read-guard"),
       constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK
     ).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
@@ -33936,10 +34872,10 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async beginRead(file2, receipt) {
     const source = receipt.source;
     const { transcript, boundary, bytes, sha256 } = source;
-    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash11("sha256").update(path25.resolve(file2)).digest("hex"))
+    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash11("sha256").update(path26.resolve(file2)).digest("hex"))
       throw new CheckpointRecoveryConflict();
     const release = await this.lockOpenTurn(AbortSignal.timeout(150));
-    const target = path25.join(this.directory, "read-guard");
+    const target = path26.join(this.directory, "read-guard");
     const temporary = target + "." + randomUUID11();
     const observe = async () => {
       const stat = await fs17.lstat(file2).catch(() => null);
@@ -33992,7 +34928,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async openTurn() {
     if (!await this.safeDirectory(false)) return null;
     const handle = await fs17.open(
-      path25.join(this.directory, "open-turn"),
+      path26.join(this.directory, "open-turn"),
       constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK
     ).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
@@ -34022,7 +34958,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       const latest = await this.latestReceipt();
       if (!latest || latest.uncertain || checkpointFingerprint(latest.source) !== checkpointFingerprint(source)) return;
       signal.throwIfAborted();
-      await fs17.unlink(path25.join(this.directory, "open-turn"));
+      await fs17.unlink(path26.join(this.directory, "open-turn"));
     } finally {
       await release();
     }
@@ -34037,7 +34973,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     if (prior?.bytes === bytes) return;
     if (prior && prior.bytes >= anchor.bytes && checkpointFingerprint(prior) !== checkpointFingerprint(verified))
       throw new CheckpointRecoveryConflict();
-    const target = path25.join(this.directory, "open-turn");
+    const target = path26.join(this.directory, "open-turn");
     const temporary = target + "." + randomUUID11();
     const file2 = await fs17.open(temporary, "wx", 384);
     try {
@@ -34053,7 +34989,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
    * verifies any previous prefix against disk before advancing past it. */
   async restartAttempt() {
     const handle = await fs17.open(
-      path25.join(this.captureGuards(), "restart"),
+      path26.join(this.captureGuards(), "restart"),
       constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK
     ).catch((error40) => {
       if (error40.code !== "ENOENT") throw error40;
@@ -34077,7 +35013,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     const prior = await this.restartAttempt();
     if (prior && (source.bytes <= prior.bytes || prior.transcript !== source.transcript))
       throw new CheckpointRecoveryConflict();
-    const target = path25.join(this.captureGuards(), "restart");
+    const target = path26.join(this.captureGuards(), "restart");
     const temporary = target + "." + randomUUID11();
     const handle = await fs17.open(temporary, "wx", 384);
     try {
@@ -34096,11 +35032,41 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   // can supply recovery input after current routing and policy checks.
   indexDirectory() {
     const { serviceUrl, userId, sessionId, captureBoundary } = this.identity;
-    return path25.join(
-      path25.dirname(this.directory),
+    return path26.join(
+      path26.dirname(this.directory),
       "sessions",
       checkpointFingerprint(this.checkpointHost ? [serviceUrl, userId, sessionId, captureBoundary, this.checkpointHost] : [serviceUrl, userId, sessionId, captureBoundary])
     );
+  }
+  /** A first-ever read cannot inherit another route, wait out an unfinished
+   * save, or treat an abandoned lock as proof that no owner has spoken. */
+  async unusedForFirstTurn() {
+    if (!await this.unusedForRecoveryRead()) return false;
+    try {
+      const directory = this.indexDirectory();
+      return (await fs17.lstat(directory)).isDirectory() && !(await fs17.readdir(directory)).length;
+    } catch (error40) {
+      if (error40.code === "ENOENT") return true;
+      throw error40;
+    }
+  }
+  /** A verified new request after a gap can inspect only its own empty
+   * boundary. Older journals stay held and are never read or acknowledged. */
+  async unusedForRecoveryRead() {
+    if (await this.hasRetainedFiles()) return false;
+    for (const directory of [
+      this.captureGuards(),
+      this.captureGuards() + ".dispatch",
+      this.captureGuards() + ".turn"
+    ]) {
+      try {
+        if (!(await fs17.lstat(directory)).isDirectory() || (await fs17.readdir(directory)).length)
+          return false;
+      } catch (error40) {
+        if (error40.code !== "ENOENT") throw error40;
+      }
+    }
+    return true;
   }
   async sessionHasPending(includeReads = false) {
     return await this.sessionRoutingHint(includeReads) === "pending";
@@ -34121,7 +35087,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     let receipt = false;
     for (const scope of scopes) {
       if (!/^[a-f0-9]{64}$/.test(scope)) return "pending";
-      const route = path25.join(path25.dirname(this.directory), scope);
+      const route = path26.join(path26.dirname(this.directory), scope);
       if (!(await fs17.lstat(route)).isDirectory()) return "pending";
       for (const name of await fs17.readdir(route)) {
         if (includeReads && (name === "read-guard" || name === "open-turn")) return "pending";
@@ -34139,7 +35105,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     if (!await this.safeDirectory(false) || !(await fs17.lstat(index)).isDirectory()) return false;
     const scopes = await fs17.readdir(index);
     const files = await fs17.readdir(this.directory);
-    return scopes.length === 1 && scopes[0] === path25.basename(this.directory) && files.length === 1 && files[0] === id + ".input";
+    return scopes.length === 1 && scopes[0] === path26.basename(this.directory) && files.length === 1 && files[0] === id + ".input";
   }
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
@@ -34150,7 +35116,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       if (!new RegExp(`^[a-f0-9]{64}\\.${suffix}$`).test(name))
         throw new Error("Invalid checkpoint input filename");
       const handle = await fs17.open(
-        path25.join(this.directory, name),
+        path26.join(this.directory, name),
         constants6.O_RDONLY | constants6.O_NOFOLLOW
       );
       try {
@@ -34176,11 +35142,11 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       const index = this.indexDirectory();
       await fs17.mkdir(index, { recursive: true, mode: 448 });
       if (!(await fs17.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
-      await fs17.writeFile(path25.join(index, path25.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
+      await fs17.writeFile(path26.join(index, path26.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
     }
-    const temporary = path25.join(this.directory, `${id}.${randomUUID11()}.tmp`);
+    const temporary = path26.join(this.directory, `${id}.${randomUUID11()}.tmp`);
     const handle = await fs17.open(temporary, "wx", 384);
     try {
       await handle.writeFile(encoded);
@@ -34188,7 +35154,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     } finally {
       await handle.close();
     }
-    await atomicRename(temporary, path25.join(this.directory, `${id}.${suffix}`));
+    await atomicRename(temporary, path26.join(this.directory, `${id}.${suffix}`));
     return id;
   }
   async readInputs(suffix) {
@@ -34222,7 +35188,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       throw new CheckpointRecoveryConflict();
     for (const { id } of inputs) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new CheckpointRecoveryConflict();
-      const src = path25.join(this.directory, id);
+      const src = path26.join(this.directory, id);
       await fs17.link(src + ".input", src + ".deferred").catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
@@ -34333,7 +35299,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       "receipt"
     );
     if (uncertain)
-      await fs17.writeFile(path25.join(this.directory, receiptId + ".uncertain"), "", {
+      await fs17.writeFile(path26.join(this.directory, receiptId + ".uncertain"), "", {
         flag: "wx",
         mode: 384
       }).catch((error40) => {
@@ -34342,13 +35308,13 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     await acknowledgeWrite?.();
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
-      await fs17.unlink(path25.join(this.directory, `${id}.input`)).catch((error40) => {
+      await fs17.unlink(path26.join(this.directory, `${id}.input`)).catch((error40) => {
         if (error40.code !== "ENOENT") throw error40;
       });
     }
     for (const entry of await this.records("baseline")) {
       if (ids.includes(entry.inputId))
-        await fs17.unlink(path25.join(this.directory, `${entry.id}.baseline`)).catch(() => {
+        await fs17.unlink(path26.join(this.directory, `${entry.id}.baseline`)).catch(() => {
         });
     }
     const receipts = (await this.records("receipt")).sort(
@@ -34356,11 +35322,11 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     );
     for (const old of receipts) {
       if (old.uncertain && old.version < version3.version)
-        await fs17.unlink(path25.join(this.directory, old.id + ".uncertain")).catch(() => {
+        await fs17.unlink(path26.join(this.directory, old.id + ".uncertain")).catch(() => {
         });
     }
     for (const old of receipts.slice(8))
-      await fs17.unlink(path25.join(this.directory, `${old.id}.receipt`)).catch(() => {
+      await fs17.unlink(path26.join(this.directory, `${old.id}.receipt`)).catch(() => {
       });
   }
 };
@@ -34428,7 +35394,7 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
       throw new CheckpointRecoveryConflict();
   } else {
     if (conflict) {
-      if (held || !receipt || createHash11("sha256").update(path25.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
+      if (held || !receipt || createHash11("sha256").update(path26.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
       return scoped;
     }
     const sources = pending.map(({ source }) => source);
@@ -34455,12 +35421,12 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
 
 // packages/plugin-core/dist/stop-handler.js
 init_workspace_binding();
-import path32 from "node:path";
+import path33 from "node:path";
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
 import { promises as fs19 } from "node:fs";
-import path29 from "node:path";
+import path30 from "node:path";
 
 // node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
 var astralIdentifierCodes = [509, 0, 227, 0, 150, 4, 294, 9, 1368, 2, 2, 1, 6, 3, 41, 2, 5, 0, 166, 1, 574, 3, 9, 9, 7, 9, 32, 4, 318, 1, 78, 5, 71, 10, 50, 3, 123, 2, 54, 14, 32, 10, 3, 1, 11, 3, 46, 10, 8, 0, 46, 9, 7, 2, 37, 13, 2, 9, 6, 1, 45, 0, 13, 2, 49, 13, 9, 3, 2, 11, 83, 11, 7, 0, 3, 0, 158, 11, 6, 9, 7, 3, 56, 1, 2, 6, 3, 1, 3, 2, 10, 0, 11, 1, 3, 6, 4, 4, 68, 8, 2, 0, 3, 0, 2, 3, 2, 4, 2, 0, 15, 1, 83, 17, 10, 9, 5, 0, 82, 19, 13, 9, 214, 6, 3, 8, 28, 1, 83, 16, 16, 9, 82, 12, 9, 9, 7, 19, 58, 14, 5, 9, 243, 14, 166, 9, 71, 5, 2, 1, 3, 3, 2, 0, 2, 1, 13, 9, 120, 6, 3, 6, 4, 0, 29, 9, 41, 6, 2, 3, 9, 0, 10, 10, 47, 15, 199, 7, 137, 9, 54, 7, 2, 7, 17, 9, 57, 21, 2, 13, 123, 5, 4, 0, 2, 1, 2, 6, 2, 0, 9, 9, 49, 4, 2, 1, 2, 4, 9, 9, 55, 9, 266, 3, 10, 1, 2, 0, 49, 6, 4, 4, 14, 10, 5350, 0, 7, 14, 11465, 27, 2343, 9, 87, 9, 39, 4, 60, 6, 26, 9, 535, 9, 470, 0, 2, 54, 8, 3, 82, 0, 12, 1, 19628, 1, 4178, 9, 519, 45, 3, 22, 543, 4, 4, 5, 9, 7, 3, 6, 31, 3, 149, 2, 1418, 49, 513, 54, 5, 49, 9, 0, 15, 0, 23, 4, 2, 14, 1361, 6, 2, 16, 3, 6, 2, 1, 2, 4, 101, 0, 161, 6, 10, 9, 357, 0, 62, 13, 499, 13, 245, 1, 2, 9, 233, 0, 3, 0, 8, 1, 6, 0, 475, 6, 110, 6, 6, 9, 4759, 9, 787719, 239];
@@ -39081,11 +40047,11 @@ pp$1.regexp_classStringDisjunctionContents = function(state) {
   return result;
 };
 pp$1.regexp_classString = function(state) {
-  var count2 = 0;
+  var count3 = 0;
   while (this.regexp_eatClassSetCharacter(state)) {
-    count2++;
+    count3++;
   }
-  return count2 === 1 ? CharSetOk : CharSetString;
+  return count3 === 1 ? CharSetOk : CharSetString;
 };
 pp$1.regexp_eatClassSetCharacter = function(state) {
   var start = state.pos;
@@ -40116,12 +41082,12 @@ function parse6(input, options2) {
 // packages/plugin-core/dist/done-gate-checkouts.js
 import { execFileSync as execFileSync3 } from "node:child_process";
 import { existsSync as existsSync4, promises as fs18, realpathSync as realpathSync3 } from "node:fs";
-import path28 from "node:path";
+import path29 from "node:path";
 
 // packages/plugin-core/dist/edit-activity.js
 import { execSync } from "node:child_process";
 import { realpathSync as realpathSync2 } from "node:fs";
-import path27 from "node:path";
+import path28 from "node:path";
 import os20 from "node:os";
 
 // packages/plugin-core/dist/edit-broker-local.js
@@ -40138,7 +41104,7 @@ import {
   writeFileSync as writeFileSync2
 } from "node:fs";
 import os19 from "node:os";
-import path26 from "node:path";
+import path27 from "node:path";
 import { execFileSync as execFileSync2 } from "node:child_process";
 
 // packages/plugin-core/dist/edit-activity.js
@@ -40154,12 +41120,12 @@ var EDIT_TOOLS = /* @__PURE__ */ new Set([
 ]);
 var APPLY_PATCH_TOOLS = /* @__PURE__ */ new Set(["applypatch", "apply_patch"]);
 var SHELL_TOOLS = /* @__PURE__ */ new Set(["bash", "shell", "powershell", "run_command"]);
-function normalizedTool(toolName) {
-  return toolName.replace(/[^A-Za-z_]/g, "").toLowerCase();
+function normalizedTool(toolName2) {
+  return toolName2.replace(/[^A-Za-z_]/g, "").toLowerCase();
 }
-function editedPathsFromHook(toolName, toolInput) {
-  if (!toolName || !toolInput) return [];
-  const tool = normalizedTool(toolName);
+function editedPathsFromHook(toolName2, toolInput) {
+  if (!toolName2 || !toolInput) return [];
+  const tool = normalizedTool(toolName2);
   if (APPLY_PATCH_TOOLS.has(tool) || SHELL_TOOLS.has(tool)) {
     const patch = [
       toolInput.patch,
@@ -40204,7 +41170,7 @@ function toolDeliveryLocations(name, input, cwd) {
   const tool = name.split(".").at(-1)?.toLowerCase() ?? "";
   const data2 = typeof input === "object" && input ? input : {};
   const workdir = data2.workdir ?? data2.cwd ?? data2.Cwd;
-  const directory = typeof workdir === "string" ? path28.resolve(cwd, workdir) : cwd;
+  const directory = typeof workdir === "string" ? path29.resolve(cwd, workdir) : cwd;
   const shell = [
     "exec_command",
     "shell_command",
@@ -40215,12 +41181,12 @@ function toolDeliveryLocations(name, input, cwd) {
   ].includes(tool);
   const command = data2.cmd ?? data2.command ?? data2.CommandLine;
   const files = shell ? typeof command === "string" && /^\s*apply_patch\s+<<-?\s*['"]?\w+['"]?\s*\n/.test(command) ? editedPathsFromHook("apply_patch", { input: command }) : [] : editedPathsFromHook(tool, typeof input === "string" ? { input } : data2);
-  const locations = files.map((file2) => ({ path: path28.resolve(directory, file2), file: true }));
+  const locations = files.map((file2) => ({ path: path29.resolve(directory, file2), file: true }));
   if (shell && typeof command === "string") {
     const gitMutation = /^\s*git\s+(?:-C\s+("[^"$`]+"|'[^']+'|[^\s$`;&|]+)\s+)?(?:add|commit|merge|cherry-pick|rebase|am|apply|reset|checkout|switch)\b/g;
     for (const match of command.matchAll(gitMutation)) {
       const argument = match[1]?.replace(/^(['"])(.*)\1$/, "$2");
-      locations.push({ path: path28.resolve(directory, argument || "."), file: false });
+      locations.push({ path: path29.resolve(directory, argument || "."), file: false });
     }
   }
   return locations;
@@ -40441,7 +41407,7 @@ function repositoryRemote(cwd, deadlineAt) {
 function commonDirectory(cwd, deadlineAt) {
   const common2 = gitForGate(["rev-parse", "--git-common-dir"], cwd, deadlineAt);
   try {
-    return common2 ? realpathSync3(path28.resolve(cwd, common2)) : null;
+    return common2 ? realpathSync3(path29.resolve(cwd, common2)) : null;
   } catch {
     return null;
   }
@@ -40473,35 +41439,35 @@ function deliveryCheckouts(cwd, locations, complete, strict = false, deadlineAt)
   if (unique.size > MAX_LOCATIONS) return unverified();
   for (const location of unique.values()) {
     remainingGateTime(deadlineAt);
-    let dir = location.file ? path28.dirname(location.path) : location.path;
-    while (!existsSync4(dir) && path28.dirname(dir) !== dir) dir = path28.dirname(dir);
+    let dir = location.file ? path29.dirname(location.path) : location.path;
+    while (!existsSync4(dir) && path29.dirname(dir) !== dir) dir = path29.dirname(dir);
     try {
       dir = realpathSync3(dir);
     } catch {
       return unverified();
     }
-    while (path28.dirname(dir) !== dir && !existsSync4(path28.join(dir, ".git")))
-      dir = path28.dirname(dir);
+    while (path29.dirname(dir) !== dir && !existsSync4(path29.join(dir, ".git")))
+      dir = path29.dirname(dir);
     if (!directories.has(dir)) {
       if (directories.size >= MAX_CHECKOUTS * 2) return unverified();
       directories.set(dir, gitForGate(["rev-parse", "--show-toplevel"], dir, deadlineAt));
     }
-    const root = directories.get(dir);
-    if (!root) {
-      if (existsSync4(path28.join(dir, ".git"))) return unverified();
+    const root2 = directories.get(dir);
+    if (!root2) {
+      if (existsSync4(path29.join(dir, ".git"))) return unverified();
       continue;
     }
-    if (!location.file) checkouts.set(root, null);
+    if (!location.file) checkouts.set(root2, null);
     else {
-      if (!checkouts.has(root)) checkouts.set(root, []);
-      checkouts.get(root)?.push(location.path);
+      if (!checkouts.has(root2)) checkouts.set(root2, []);
+      checkouts.get(root2)?.push(location.path);
     }
   }
-  for (const [root, files] of checkouts) {
-    if (root !== fallback && !(common2 && commonDirectory(root, deadlineAt) === common2) && !(origin && repositoryRemote(root, deadlineAt) === origin))
+  for (const [root2, files] of checkouts) {
+    if (root2 !== fallback && !(common2 && commonDirectory(root2, deadlineAt) === common2) && !(origin && repositoryRemote(root2, deadlineAt) === origin))
       continue;
-    if (files && allIgnored(files, root, deadlineAt)) continue;
-    roots.push(root);
+    if (files && allIgnored(files, root2, deadlineAt)) continue;
+    roots.push(root2);
     if (roots.length > MAX_CHECKOUTS) return unverified();
   }
   remainingGateTime(deadlineAt);
@@ -40519,9 +41485,9 @@ function isOff(v) {
   return s === "off" || s === "0" || s === "false" || s === "no";
 }
 async function readMarker(cwd) {
-  let dir = path29.resolve(cwd);
+  let dir = path30.resolve(cwd);
   for (let i = 0; i < 40; i += 1) {
-    const file2 = path29.join(dir, ".memlin", "enforce-done-deployed.json");
+    const file2 = path30.join(dir, ".memlin", "enforce-done-deployed.json");
     try {
       const raw = await fs19.readFile(file2, "utf8");
       const parsed = JSON.parse(raw);
@@ -40536,7 +41502,7 @@ async function readMarker(cwd) {
       };
     } catch {
     }
-    const parent = path29.dirname(dir);
+    const parent = path30.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -40814,7 +41780,7 @@ async function enforceDoneMeansDeployed(payload, deadlineAt) {
         true,
         deadlineAt
       ).flatMap(
-        (root) => checkoutReasons(cfg, snapshot, root, true).map((reason2) => `${root}: ${reason2}`)
+        (root2) => checkoutReasons(cfg, snapshot, root2, true).map((reason2) => `${root2}: ${reason2}`)
       );
       remainingGateTime(deadlineAt);
       if (why2.length > 0) return strictBlock(why2, cfg.base);
@@ -40829,8 +41795,8 @@ async function enforceDoneMeansDeployed(payload, deadlineAt) {
       cfg.strict,
       deadlineAt
     ).flatMap(
-      (root) => checkoutReasons(cfg, snapshot, root, false, root !== startingRoot).map(
-        (reason2) => `${root}: ${reason2}`
+      (root2) => checkoutReasons(cfg, snapshot, root2, false, root2 !== startingRoot).map(
+        (reason2) => `${root2}: ${reason2}`
       )
     );
     remainingGateTime(deadlineAt);
@@ -40859,12 +41825,12 @@ Override (deliberate): include [skip-done-gate] in your message to ship-anyway t
 import crypto7 from "node:crypto";
 import { promises as fs20 } from "node:fs";
 import os21 from "node:os";
-import path30 from "node:path";
+import path31 from "node:path";
 var DEFAULT_THROTTLE_MS = 6e4;
 var HEARTBEAT_REQUEST_TIMEOUT_MS = 750;
 function statePath(cwd, host) {
   const key2 = crypto7.createHash("sha256").update(cwd).digest("hex").slice(0, 16);
-  return path30.join(os21.tmpdir(), `memlin-${host}-heartbeat-${key2}.json`);
+  return path31.join(os21.tmpdir(), `memlin-${host}-heartbeat-${key2}.json`);
 }
 async function recentlySent(file2, throttleMs) {
   try {
@@ -40912,6 +41878,45 @@ async function recordInstallHeartbeat(cwd, reason, opts = {}) {
   } catch (err) {
     log(`${host} activity failed: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+// packages/plugin-core/dist/fresh-owner.js
+init_dist();
+import { constants as constants7, promises as fs21 } from "node:fs";
+import os22 from "node:os";
+import path32 from "node:path";
+var nativeId = /^[a-f0-9]{8}-[a-f0-9]{4}-[47][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+var object3 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var agrees = (v, keys, expected) => keys.every((key2) => !(key2 in v) || v[key2] === expected);
+function primary(row, { sessionId, cwd }) {
+  return object3(row) && !isDelegatedHook(row) && !row.isMeta && !row.isCompactSummary && !row.isVisibleInTranscriptOnly && !row.harness_injected && !row.source_tool_namespace && !row.isSynthetic && !row.isAutomated && !row.isBackground && !row.is_background && !row.is_private && !row.private && !row.read_only && !conflictsWithSession(row, sessionId) && agrees(row, ["cwd"], cwd);
+}
+async function primaryCodexCompletion(payload, sessionId, cwd, transcript, turnId, answer) {
+  if (!nativeId.test(sessionId) || !nativeId.test(turnId) || turnId === sessionId || !primary(payload, { sessionId, cwd }) || payload.hook_event_name !== "Stop" || payload.cwd !== cwd || payload.transcript_path !== transcript || payload.turn_id !== turnId || payload.last_assistant_message !== answer || typeof answer !== "string" || !answer || payload.stop_hook_active !== false || (payload.thread_id ?? payload.session_id) !== sessionId || !agrees(payload, ["hookEventName"], "Stop") || !agrees(payload, ["transcriptPath"], transcript) || !agrees(payload, ["turnId", "root_turn_id", "rootTurnId"], turnId) || ![payload.model, payload.permission_mode].every((v) => v === void 0 || typeof v === "string") || Object.keys(payload).some((key2) => ![
+    "hook_event_name",
+    "hookEventName",
+    "cwd",
+    "model",
+    "permission_mode",
+    "session_id",
+    "sessionId",
+    "thread_id",
+    "threadId",
+    "transcript_path",
+    "transcriptPath",
+    "turn_id",
+    "root_turn_id",
+    "turnId",
+    "rootTurnId",
+    "last_assistant_message",
+    "stop_hook_active"
+  ].includes(key2))) return false;
+  const home = process.env.CODEX_HOME || path32.join(os22.homedir(), ".codex");
+  const name = path32.basename(transcript);
+  const stamp = /^rollout-(\d{4})-(\d\d)-(\d\d)T(\d\d)-(\d\d)-(\d\d)-(.+)\.jsonl$/.exec(name);
+  if (!stamp || stamp[7] !== sessionId || !path32.isAbsolute(home) || !path32.isAbsolute(cwd) || transcript !== path32.join(home, "sessions", ...stamp.slice(1, 4), name)) return false;
+  const time4 = stamp.slice(1, 4).join("-") + "T" + stamp.slice(4, 7).join(":") + ".000Z";
+  return new Date(time4).toISOString() === time4 && await fs21.realpath(cwd) === cwd && await fs21.realpath(transcript) === transcript;
 }
 
 // packages/plugin-core/dist/outcome-attribution.js
@@ -41016,11 +42021,11 @@ function attributeAppliedItems(agentMessage, replay) {
   const titleIds = /* @__PURE__ */ new Map();
   const titleVersionIds = /* @__PURE__ */ new Map();
   for (const candidate2 of candidates) {
-    const path35 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
+    const path36 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate2.title);
-    addReferenceKey(pathIds, path35, candidate2.id);
-    if (path35) {
-      addReferenceKey(pathVersionIds, `${path35}\0${candidate2.version_number}`, candidate2.id);
+    addReferenceKey(pathIds, path36, candidate2.id);
+    if (path36) {
+      addReferenceKey(pathVersionIds, `${path36}\0${candidate2.version_number}`, candidate2.id);
     }
     addReferenceKey(titleIds, title, candidate2.id);
     if (title) {
@@ -41029,14 +42034,14 @@ function attributeAppliedItems(agentMessage, replay) {
   }
   const referenced = [];
   for (const candidate2 of candidates) {
-    const path35 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
+    const path36 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate2.title);
-    const pathPositions = unnegatedReferencePositions(message, path35);
-    const pathVersionKey = `${path35}\0${candidate2.version_number}`;
-    const pathIsUnique = pathIds.get(path35)?.size === 1;
+    const pathPositions = unnegatedReferencePositions(message, path36);
+    const pathVersionKey = `${path36}\0${candidate2.version_number}`;
+    const pathIsUnique = pathIds.get(path36)?.size === 1;
     const pathVersionIsUnique = pathVersionIds.get(pathVersionKey)?.size === 1;
     const pathMatch = pathPositions.length > 0 && (pathIsUnique || pathVersionIsUnique && pathPositions.some(
-      (position) => versionMentionNear(message, position, path35.length, candidate2.version_number)
+      (position) => versionMentionNear(message, position, path36.length, candidate2.version_number)
     ));
     const titlePositions = unnegatedReferencePositions(message, title);
     const titleVersionKey = `${title}\0${candidate2.version_number}`;
@@ -41064,14 +42069,6 @@ function attributeAppliedItems(agentMessage, replay) {
 // packages/plugin-core/dist/continuity.js
 init_dist();
 init_dist();
-
-// packages/plugin-core/dist/fresh-owner.js
-init_dist();
-import { constants as constants7, promises as fs21 } from "node:fs";
-import os22 from "node:os";
-import path31 from "node:path";
-
-// packages/plugin-core/dist/continuity.js
 init_workspace_binding();
 var CONTINUATION_PATTERNS = REFERENCE_ONLY_TURN_PATTERNS;
 var IGNORABLE_PROMPT_PATTERNS = [
@@ -41285,16 +42282,16 @@ function queueScribeNotice(state, key2, input) {
   const slot = queue(state, key2);
   slot.scribe = accumulateScribeNotice(slot.scribe, input);
 }
-function count(value) {
+function count2(value) {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 function accumulateScribeNotice(existing, input) {
-  const captured = count(input.captured);
+  const captured = count2(input.captured);
   if (captured === 0 && !input.omitted) return existing;
-  const pending = input.pending == null ? captured : Math.min(captured, count(input.pending));
+  const pending = input.pending == null ? captured : Math.min(captured, count2(input.pending));
   const sameSession = existing?.session_id === input.sessionId;
-  const carriedCaptured = sameSession ? count(existing.unsurfaced) : 0;
-  const carriedPending = sameSession ? existing.pending == null ? count(existing.unsurfaced) : Math.min(count(existing.unsurfaced), count(existing.pending)) : 0;
+  const carriedCaptured = sameSession ? count2(existing.unsurfaced) : 0;
+  const carriedPending = sameSession ? existing.pending == null ? count2(existing.unsurfaced) : Math.min(count2(existing.unsurfaced), count2(existing.pending)) : 0;
   const omitted = input.omitted ?? (sameSession ? existing.omitted : void 0);
   return {
     ...omitted ? { omitted } : {},
@@ -41647,7 +42644,12 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
   const feedback = verification?.feedbackTurn && process.env.MEMLIN_HOST === "codex" ? codexRestartBinding(verification.feedbackTurn) : null;
   const restart = binding && verification?.codexRestartTurnId ? codexRestartProof(verification.codexRestartTurnId) : null;
   const stop = restart && sessionId && verification?.codexStop;
-  const nativeRows = [];
+  let nativeProof;
+  let nativeCount = 0;
+  let nativeStart;
+  let legacyDirect = true;
+  let contexts = 0;
+  const restartIds = /* @__PURE__ */ new Set();
   let restartGuard;
   const raw = await readCaptureTranscriptTail(
     transcriptPath,
@@ -41685,7 +42687,16 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
         feedback?.observe(row, turn);
         verification?.optional?.history.observe(turn);
         binding?.observe(row, turn);
-        if (stop && nativeRows.length <= 65536) nativeRows.push(line);
+        if (restart) {
+          if (binding?.beforeStart()) nativeStart = byteOffset;
+          const p = row?.payload;
+          if (row?.type === "turn_context") contexts++;
+          if (row?.ordinal !== void 0 || p?.turn_attribution !== void 0 || binding?.beforeStart() && p?.root_turn_id !== void 0 || row?.type === "turn_context" && p?.cwd !== void 0 || row?.metadata?.retained_source !== void 0 || p?.metadata?.retained_source !== void 0 || turn?.phase === "final" && (p?.phase !== "final_answer" || p.status !== "completed"))
+            legacyDirect = false;
+          if (turn?.id) restartIds.add(turn.id);
+          if (turn?.ownerAlias) restartIds.add(turn.ownerAlias);
+          if (turn) for (const id of codexMessageIds(row)) restartIds.add(id);
+        }
         restart?.observe(row, turn);
         if (cursor && (!turn || !cursorTurn && JSON.stringify(row) !== line))
           throw new CaptureVerificationError();
@@ -41726,6 +42737,38 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
       observedFile: (file2) => {
         if (verification.optional) verification.optional.file = file2;
       },
+      extendedRestart: !!stop && (!!stop.extended || !!stop.groupVeto || !!verification.firstCodexTurn),
+      firstCodexTurn: verification.firstCodexTurn,
+      codexRestart: restart ? () => nativeStart === void 0 ? void 0 : {
+        start: nativeStart,
+        turnId: verification.codexRestartTurnId,
+        ids: restartIds,
+        veto: () => {
+          unbound = true;
+        },
+        completed: stop ? stop.completed : void 0,
+        observe: stop && sessionId ? (line, nativeFirst, atGapFloor) => {
+          if (++nativeCount > 65536) throw new CaptureVerificationError();
+          const row = JSON.parse(line);
+          const p = row.payload;
+          const attribution = p?.turn_attribution;
+          const nativeGap = atGapFloor && row.type === "event_msg" && p?.type === "task_started" && attribution?.turn_id === p.turn_id && attribution.root_turn_id === p.turn_id && attribution.turn_trigger === "user" && attribution.parent_turn_id === null && attribution.initiating_agent_path === null;
+          nativeProof ??= codexInterruption(
+            sessionId,
+            passiveCodexUsage,
+            stop.cwd,
+            {
+              previous: stop.previous,
+              verifiedBinding: binding?.result() === "verified",
+              nativeFirst: nativeFirst || nativeGap,
+              afterGap: nativeGap,
+              excluded: stop.excluded,
+              pendingUsage: passiveCodexPendingUsage
+            }
+          );
+          nativeProof.observe(row, line, parseTranscriptTurn(row, true, sessionId));
+        } : void 0
+      } : void 0,
       guardRestartFile: restart || verification.optional ? (guard) => {
         if (restart) restartGuard = guard;
         if (verification.optional) verification.optional.guard = guard;
@@ -41742,6 +42785,8 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
     } : void 0
   );
   if (unbound || lastOwnerWasReplay || isolated && !latestOwner) return null;
+  if (stop && clipped && nativeProof && !nativeProof.result()) return null;
+  if (stop && stop.groupVeto && (!nativeProof || [...restartIds].some(stop.groupVeto))) return null;
   if (!raw) {
     if (clipped) throw new CaptureVerificationError();
     return null;
@@ -41777,7 +42822,7 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
     if (turn.role === "assistant" && turn.id && line === lastReply) continue;
     lastReply = turn.role === "assistant" && turn.id ? line : void 0;
     if (turn.harnessOnly) {
-      if (confirmedFinal) harnessFollowup = true;
+      if (confirmedFinal && !(verification?.firstCodexTurn && userTexts.length)) harnessFollowup = true;
       continue;
     }
     if (turn.captureBlocked) {
@@ -41814,18 +42859,19 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
       break;
     }
   }
-  if (omittedCurrent && !priorAnswer) throw new CaptureVerificationError();
+  const independentRestart = omittedCurrent && !priorAnswer || !!(stop && stop.groupVeto);
+  if (independentRestart) {
+    if (!stop || !stop.exactGap && !stop.groupVeto && !verification?.firstCodexTurn || nativeStart === void 0)
+      throw new CaptureVerificationError();
+    const text2 = userTexts[0];
+    if (userTexts.length !== 1 || !text2 || !explicitSessionCancellation(text2, null) && (!/^new objective:/i.test(text2) || explicitOwnerSelection({ user_message: text2, previous: null })?.action !== "replace")) return null;
+  }
   const match = binding?.result();
-  if (match === "unverified") {
-    if (!stop || !sessionId || clipped || nativeRows.length > 65536 || !binding?.beforeStart() || !latestOwner || latestOwner.duplicate || !latestOwner.id || userIds.length !== 1 || userIds[0] !== latestOwner.id || !confirmedFinal || priorAnswer || harnessFollowup) return null;
-    const proof = codexInterruption(sessionId, passiveCodexUsage, stop.cwd, stop);
-    for (let i = nativeRows.length - 1; i >= 0; i--) {
-      const line = nativeRows[i];
-      const row = JSON.parse(line);
-      proof.observe(row, line, parseTranscriptTurn(row, true, sessionId));
-    }
-    const verified = proof.result();
+  if (match === "unverified" || independentRestart || match === "verified" && (stop || !legacyDirect || contexts !== 1)) {
+    if (!stop || !sessionId || clipped && !independentRestart || nativeCount > 65536 || !binding?.beforeStart() || !latestOwner || latestOwner.duplicate || !latestOwner.id || userIds.length !== 1 || userIds[0] !== latestOwner.id || !confirmedFinal || priorAnswer || harnessFollowup) return null;
+    const verified = nativeProof?.result();
     if (!verified?.answer || verified.answer !== stop.answer || verified.owners !== 1 || verified.id !== verification?.codexRestartTurnId) return null;
+    if (independentRestart) assistantText = "";
   }
   if (match === "verified" || match === "unverified") {
     if (!restartGuard || !verification?.guardRestartFile) return null;
@@ -42018,7 +43064,7 @@ async function automaticGuard(ctx, routing, cwd, host, observed, signal, light =
       ...scope,
       accountId: ctx.config.account_id,
       projectId: null,
-      workspaceRoot: path32.resolve(cwd)
+      workspaceRoot: path33.resolve(cwd)
     }))
       throw new AutomaticCaptureVeto();
     signal.throwIfAborted();
@@ -42137,7 +43183,7 @@ async function recordTurnFeedback(ctx, payload, routing, permit, observed) {
   const transcript = payload.transcript_path;
   const session = routing.sessionId;
   const host = resolveHost().kind;
-  if (!session || !transcript || !exchange || exchange.user_messages || !file2 || !ownerEnd || !ownerHash || !previousKey || !generation || source?.ownerStart == null || ownerEnd <= source.ownerStart || ownerEnd >= source.bytes || source.transcript !== hash2(path32.resolve(transcript)) || !exchange.agent_message.trim() || !exchange.user_message.trim()) return;
+  if (!session || !transcript || !exchange || exchange.user_messages || !file2 || !ownerEnd || !ownerHash || !previousKey || !generation || source?.ownerStart == null || ownerEnd <= source.ownerStart || ownerEnd >= source.bytes || source.transcript !== hash2(path33.resolve(transcript)) || !exchange.agent_message.trim() || !exchange.user_message.trim()) return;
   const native = host === "codex" ? payload.turn_id : null;
   if (host === "codex" && (!isRawCheckpointSessionId(native) || native === session)) return;
   const entry = await outcomeReceipt(ctx, routing, cwd, session);
@@ -43114,11 +44160,11 @@ async function writeSessionWorkingMemory(api, input) {
   const applyWithWithdrawal = (turn, proposal, withdrawal) => {
     if (!sessionContext || !withdrawal || !input.verifiedInputIds || !input.inputs || proposal.action !== "retain" || !proposal.corrections.length)
       return false;
-    const direct = explicitSessionCorrectionWithdrawal(withdrawal, sessionContext);
-    if (!direct) return false;
+    const direct2 = explicitSessionCorrectionWithdrawal(withdrawal, sessionContext);
+    if (!direct2) return false;
     const smaller = applySessionContextProposal(
       sessionContext,
-      direct,
+      direct2,
       withdrawal,
       hashMessage(withdrawal)
     );
@@ -43136,20 +44182,20 @@ async function writeSessionWorkingMemory(api, input) {
     return true;
   };
   const applyConstraint = (turn, withdrawal) => {
-    const direct = explicitSessionCorrectionWithdrawal(turn, sessionContext) ?? explicitSessionConstraint(turn, sessionContext);
-    if (!direct) return 0;
+    const direct2 = explicitSessionCorrectionWithdrawal(turn, sessionContext) ?? explicitSessionConstraint(turn, sessionContext);
+    if (!direct2) return 0;
     requireOwnerProof(turn);
     try {
       try {
         sessionContext = applySessionContextProposal(
           sessionContext,
-          direct,
+          direct2,
           turn,
           hashMessage(turn),
           ownerProof(turn)
         );
       } catch (err) {
-        if (err instanceof SessionContextCapacityError && applyWithWithdrawal(turn, direct, withdrawal))
+        if (err instanceof SessionContextCapacityError && applyWithWithdrawal(turn, direct2, withdrawal))
           return 2;
         throw err;
       }
@@ -43501,12 +44547,12 @@ function gapScope(host, sessionId, cwd, config2, routing, source) {
     route: routing?.confirmedRoute ? [routing.accountId, routing.projectId] : void 0
   };
 }
-async function verifyLegacyParent(parent, root, last, marker2, scope) {
+async function verifyLegacyParent(parent, root2, last, marker2, scope) {
   try {
-    if (scope.cwd !== parent || path32.dirname(root) !== parent || (await resolveGitWorkspaceIdentity(parent)).state !== "none" || !(await fs22.lstat(path32.join(root, ".git"))).isDirectory())
+    if (scope.cwd !== parent || path33.dirname(root2) !== parent || (await resolveGitWorkspaceIdentity(parent)).state !== "none" || !(await fs22.lstat(path33.join(root2, ".git"))).isDirectory())
       throw new CaptureScopeMismatch(false);
-    for (const folder2 of [parent, root]) {
-      const pin = path32.join(folder2, ".memlin", "config.json");
+    for (const folder2 of [parent, root2]) {
+      const pin = path33.join(folder2, ".memlin", "config.json");
       if (await fs22.realpath(pin) !== pin || !(await fs22.lstat(pin)).isFile())
         throw new CaptureScopeMismatch(false);
       const binding = await findWorkspaceBinding(folder2);
@@ -43516,15 +44562,15 @@ async function verifyLegacyParent(parent, root, last, marker2, scope) {
     for (const candidate2 of [last, marker2]) {
       if (await fs22.realpath(candidate2) !== candidate2) throw new CaptureScopeMismatch(false);
       const git2 = await resolveGitWorkspaceIdentity(candidate2);
-      if (git2.state !== "main" || git2.repository_root !== root)
+      if (git2.state !== "main" || git2.repository_root !== root2)
         throw new CaptureScopeMismatch(false);
-      for (let folder2 = candidate2, depth = 0; folder2 !== root; folder2 = path32.dirname(folder2)) {
-        if (++depth > 64 || !folder2.startsWith(root + path32.sep))
+      for (let folder2 = candidate2, depth = 0; folder2 !== root2; folder2 = path33.dirname(folder2)) {
+        if (++depth > 64 || !folder2.startsWith(root2 + path33.sep))
           throw new CaptureScopeMismatch(false);
         try {
-          const dir = path32.join(folder2, ".memlin");
+          const dir = path33.join(folder2, ".memlin");
           if (!(await fs22.lstat(dir)).isDirectory()) throw new CaptureScopeMismatch(false);
-          await fs22.lstat(path32.join(dir, "config.json"));
+          await fs22.lstat(path33.join(dir, "config.json"));
           throw new CaptureScopeMismatch(false);
         } catch (error40) {
           if (error40.code !== "ENOENT") throw error40;
@@ -43537,40 +44583,40 @@ async function verifyLegacyParent(parent, root, last, marker2, scope) {
 }
 async function proveLegacyFolder(workspace, last, scope, matches, signal) {
   const git2 = await resolveGitWorkspaceIdentity(last);
-  const root = git2.repository_root;
-  const parentMove = root !== workspace;
+  const root2 = git2.repository_root;
+  const parentMove = root2 !== workspace;
   if (git2.state !== "main" && git2.state !== "worktree" || await fs22.realpath(last) !== last)
     throw new CaptureScopeMismatch(false);
-  if (parentMove) await verifyLegacyParent(workspace, root, last, root, scope);
-  const guard = (marker2) => parentMove ? () => verifyLegacyParent(workspace, root, last, marker2, scope) : void 0;
+  if (parentMove) await verifyLegacyParent(workspace, root2, last, root2, scope);
+  const guard = (marker2) => parentMove ? () => verifyLegacyParent(workspace, root2, last, marker2, scope) : void 0;
   const prove = async (candidate2) => {
     if (!matches(candidate2)) return false;
     if (parentMove) return true;
     const binding = await findWorkspaceBinding(candidate2);
     const prior = await resolveGitWorkspaceIdentity(candidate2);
-    return binding?.workspaceRoot === root && binding.binding.account_id === scope.account && binding.binding.project_id === scope.project && prior.state === "main" && prior.repository_root === root && await fs22.realpath(candidate2) === candidate2;
+    return binding?.workspaceRoot === root2 && binding.binding.account_id === scope.account && binding.binding.project_id === scope.project && prior.state === "main" && prior.repository_root === root2 && await fs22.realpath(candidate2) === candidate2;
   };
-  if (await prove(root)) return guard(root);
-  const relative = path32.relative(root, last);
-  if (git2.state !== "main" || !relative || path32.isAbsolute(relative) || relative.split(path32.sep).includes("..")) throw new CaptureScopeMismatch(false);
+  if (await prove(root2)) return guard(root2);
+  const relative = path33.relative(root2, last);
+  if (git2.state !== "main" || !relative || path33.isAbsolute(relative) || relative.split(path33.sep).includes("..")) throw new CaptureScopeMismatch(false);
   let current2 = last;
-  for (let depth = 0; depth < 6 && current2 !== root; depth++) {
+  for (let depth = 0; depth < 6 && current2 !== root2; depth++) {
     signal.throwIfAborted();
     if (await prove(current2)) return guard(current2);
-    current2 = path32.dirname(current2);
-    if (current2 === root) break;
+    current2 = path33.dirname(current2);
+    if (current2 === root2) break;
     const children = await fs22.opendir(current2);
-    let count2 = 0;
+    let count3 = 0;
     for await (const child of children) {
       signal.throwIfAborted();
-      if (++count2 > 128) break;
-      const candidate2 = path32.join(current2, child.name);
+      if (++count3 > 128) break;
+      const candidate2 = path33.join(current2, child.name);
       if (child.isDirectory() && await prove(candidate2)) return guard(candidate2);
     }
   }
   throw new CaptureScopeMismatch(false);
 }
-async function legacyMoveEvidence(identity, scope, root, proofs, signal) {
+async function legacyMoveEvidence(identity, scope, root2, proofs, signal) {
   const last = getLastResolveForSession(await readState(true), identity.sessionId);
   if (!last?.checkpoint_key || last.host !== scope.host || last.session_id !== identity.sessionId || !last.cwd || proofs.legacy.length !== 1 || proofs.prior.length > 32)
     throw new CaptureScopeMismatch(false);
@@ -43588,7 +44634,7 @@ async function legacyMoveEvidence(identity, scope, root, proofs, signal) {
       continue;
     if (await inputs.sessionHasPending() || await new CheckpointJournal(candidate2).hasRetainedFiles())
       throw new CaptureScopeMismatch(false);
-    const recheckBinding = await proveLegacyFolder(root, last.cwd, scope, marker2.matches, signal);
+    const recheckBinding = await proveLegacyFolder(root2, last.cwd, scope, marker2.matches, signal);
     await recheckBinding?.();
     return { source: receipt.source, recheckBinding };
   }
@@ -43714,14 +44760,19 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     const key2 = { host, session_id: sessionId, cwd };
     const generation = independent2 || nativeCursor || host === "codex" && payload.turn_id || hasCaptureGap(host, sessionId) ? readContextGeneration(key2) : void 0;
     let checkMove;
+    let checkGroup;
+    let groupVeto;
+    let groupCompleted;
+    let groupExcluded;
     let verifyFile;
     const recheck = async () => {
-      if (independent2 || nativeCursor || verifyFile || checkMove) {
-        if ((independent2 || nativeCursor) && !verifyFile) throw new CaptureVerificationError();
+      if (independent2 || nativeCursor || verifyFile || checkMove || checkGroup) {
+        if ((independent2 || nativeCursor || checkGroup) && !verifyFile) throw new CaptureVerificationError();
         signal.throwIfAborted();
         await recheckCaptureBinding(ctx, cwd, identity);
         if (!generation || !contextGenerationMatches(key2, generation)) throw new CheckpointRecoveryConflict();
         await checkMove?.();
+        await checkGroup?.();
         await verifyFile?.();
       }
       await ensureCaptureAllowed(identity);
@@ -43736,16 +44787,17 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     });
     stage = "gap";
     let previousTurn;
+    let exactGap = false;
     const acknowledge = await captureGapSnapshot(scope, async (proofs) => {
-      const root = ctx.workspaceRoot;
-      if (!root || !identity.projectId || !generation || routing.hazard !== "none" || !routing.confirmedRoute || routing.lookupFailed || !ctx.workspaceBound || await fs22.realpath(file2) !== file2 || await fs22.realpath(cwd) !== cwd)
+      const root2 = ctx.workspaceRoot;
+      if (!root2 || !identity.projectId || !generation || routing.hazard !== "none" || !routing.confirmedRoute || routing.lookupFailed || !ctx.workspaceBound || await fs22.realpath(file2) !== file2 || await fs22.realpath(cwd) !== cwd)
         throw new CaptureScopeMismatch(false);
       await recheckCaptureBinding(ctx, cwd, identity);
       await ensureCaptureAllowed(identity);
       const git2 = await resolveGitWorkspaceIdentity(cwd);
-      if (git2.state === "unknown" || git2.state !== "none" && git2.repository_root !== root)
+      if (git2.state === "unknown" || git2.state !== "none" && git2.repository_root !== root2)
         throw new CaptureScopeMismatch(false);
-      const prior = proofs.legacy.length ? await legacyMoveEvidence(identity, scope, root, proofs, signal) : void 0;
+      const prior = proofs.legacy.length ? await legacyMoveEvidence(identity, scope, root2, proofs, signal) : void 0;
       const checkFile = await verifyMovedCapture(
         file2,
         sessionId,
@@ -43758,9 +44810,44 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         await prior?.recheckBinding?.();
         await checkFile();
       };
-    }, { boundary: captureBoundary, bind: (matches) => {
-      previousTurn = matches;
-    } }).catch(async (error40) => {
+    }, {
+      boundary: captureBoundary,
+      signal,
+      exact: () => {
+        exactGap = true;
+      },
+      bind: (matches) => {
+        previousTurn = matches;
+      },
+      verifyRecovery: host === "codex" && payload.turn_id ? async (proof) => {
+        if (!ctx.workspaceBound || !ctx.workspaceRoot || !identity.projectId || !generation || routing.lookupFailed || routing.hazard !== "none" || !routing.confirmedRoute || independent2 || nativeCursor || ctx.privateSession || ctx.readOnlySession || !payload.last_assistant_message || !codexRestartProof(payload.turn_id)) return false;
+        const git2 = await resolveGitWorkspaceIdentity(cwd);
+        if (git2.state === "unknown" || git2.state !== "none" && git2.repository_root !== ctx.workspaceRoot)
+          return false;
+        await recheckCaptureBinding(ctx, cwd, identity);
+        await ensureCaptureAllowed(identity);
+        const guard = await verifyStandingPrefixes(
+          file2,
+          sessionId,
+          captureBoundary,
+          proof.floors,
+          void 0,
+          signal,
+          proof.prior
+        );
+        checkGroup = async () => {
+          if (await captureLevel(proof.alias, Date.now(), identity.accountId) || await currentCaptureBoundary(sessionId) !== captureBoundary || proof.alias !== sessionId && await currentCaptureBoundary(proof.alias) !== captureBoundary)
+            throw new CaptureVerificationError();
+          await proof.recheck();
+          await guard();
+        };
+        await checkGroup();
+        groupVeto = proof.veto;
+        groupCompleted = proof.completed;
+        groupExcluded = (id) => proof.veto(id) || proof.interrupted(id);
+        return !proof.interrupted(payload.turn_id) && !proof.veto(payload.turn_id);
+      } : void 0
+    }).catch(async (error40) => {
       await recordCaptureGap(
         scope,
         () => sampleCaptureFloor(payload.transcript_path ?? null),
@@ -43769,10 +44856,14 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       );
       throw error40;
     });
+    if (acknowledge?.recoveryGap === false)
+      return { status: "unconfirmed", reason: "checkpoint_cutoff_unverified", stage };
     stage = "journal";
     const pending = await inputs.pendingInputs();
     const journal = new CheckpointJournal(identity);
     const receipt = await inputs.latestReceipt();
+    if (acknowledge?.recoveryGap && (receipt || pending.length || !groupVeto || !checkGroup || await inputs.sessionHasPending() || (await journal.pending()).length))
+      throw new CheckpointRecoveryConflict();
     if (independent2 && (!receipt || receipt.uncertain || acknowledge || pending.length || (await journal.pending()).length)) throw new CheckpointRecoveryConflict();
     interrupted = !receipt && hasCaptureFloor(identity.captureBoundary) && (pending.length > 0 || await inputs.sessionHasPending() || (await journal.pending()).length > 0);
     if (interrupted && (!routing.confirmedRoute || !identity.projectId || acknowledge || routing.hazard !== "none" || pending.length !== 1 || pending[0].base))
@@ -43792,8 +44883,11 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     let duplicatePrefix;
     let verifyDuplicate;
     let coveredCompletion = false;
+    const boundNative = host === "codex" && !nativeCursor && !independent2 && !!generation && !!identity.projectId && !!ctx.workspaceRoot && !!ctx.workspaceBound && !ctx.readOnlySession && !ctx.privateSession && routing.confirmedRoute && !routing.lookupFailed && routing.hazard === "none" && !!payload.last_assistant_message && !!payload.turn_id;
+    const firstNative = boundNative && !acknowledge && !previousSources.length && !held && !hasCaptureFloor(captureBoundary) && (await fs22.lstat(file2)).size > TRANSCRIPT_SCAN_BYTES && !(await journal.pending()).length && !await inputs.sessionHasPending();
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
+      firstCodexTurn: firstNative ? { cwd } : void 0,
       optional: optional2,
       coveredExchange: !acknowledge && !interrupted && !priorAttempt && routing.confirmedRoute && !routing.lookupFailed && routing.hazard === "none" && !ctx.readOnlySession && !ctx.privateSession ? (verified, guard) => {
         duplicatePrefix = verified;
@@ -43804,12 +44898,17 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       after: priorAttempt ?? (interrupted ? pending.at(-1).source : void 0),
       cursorStop: payload.cursorStop,
       feedbackTurn: payload.turn_id,
-      codexStop: payload.last_assistant_message ? {
+      codexStop: payload.last_assistant_message !== void 0 ? {
         cwd,
         answer: payload.last_assistant_message,
-        previous: priorAttempt ? void 0 : previousTurn
+        previous: priorAttempt ? void 0 : previousTurn,
+        exactGap: exactGap && !routing.lookupFailed,
+        extended: exactGap && boundNative,
+        groupVeto,
+        completed: groupCompleted,
+        excluded: groupExcluded
       } : void 0,
-      codexRestartTurnId: host === "codex" && acknowledge && !receipt && !pending.length && routing.confirmedRoute && routing.hazard === "none" && hasCaptureFloor(captureBoundary) ? payload.turn_id ?? null : void 0,
+      codexRestartTurnId: firstNative ? payload.turn_id : host === "codex" && acknowledge && !receipt && !pending.length && routing.confirmedRoute && routing.hazard === "none" && hasCaptureFloor(captureBoundary) ? payload.turn_id ?? null : void 0,
       guardRestartFile: (assertCurrent) => {
         verifyFile = assertCurrent;
       },
@@ -43874,9 +44973,13 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         const file22 = payload.transcript_path;
         const floor = await sampleCaptureFloor(file22);
         if (!floor.bytes || !floor.sha256 || floor.chars === null) throw error40;
-        const { resolve } = await import("node:path");
-        await verifyCaptureSources(file22, sessionId, [{
-          transcript: createHash13("sha256").update(resolve(file22)).digest("hex"),
+        const native = host === "codex" && payload.turn_id && (exactGap || acknowledge.recoveryGap) && !routing.lookupFailed && ctx.workspaceBound && identity.projectId && !ctx.privateSession && !ctx.readOnlySession && !checkMove && !independent2;
+        await recheckCaptureBinding(ctx, cwd, identity);
+        await ensureCaptureAllowed(identity);
+        await checkGroup?.();
+        const veto = native ? await verifyCodexGapExtension(file22, sessionId, captureBoundary, floor, signal) : void 0;
+        if (!veto) await verifyCaptureSources(file22, sessionId, [{
+          transcript: createHash13("sha256").update(path33.resolve(file22)).digest("hex"),
           boundary: identity.captureBoundary,
           bytes: floor.bytes,
           sha256: floor.sha256
@@ -43887,7 +44990,8 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         await ensureCaptureAllowed(identity);
         if (!await captureGapSnapshot(scope) || await inputs.latestReceipt() || await inputs.sessionHasPending() || (await inputs.pendingInputs()).length || (await journal.pending()).length) throw error40;
         signal.throwIfAborted();
-        await recordCaptureGap(scope, async () => floor, transcriptSessionId);
+        await checkGroup?.();
+        await recordCaptureGap(scope, async () => floor, transcriptSessionId, false, void 0, veto);
       }
       throw error40;
     });
@@ -44194,6 +45298,10 @@ async function runCaptureHandler(payload, opts, cursorEnd) {
   );
   mark("git");
   if (gate) process.stdout.write(JSON.stringify(gate));
+  if (opts.identityConflict) {
+    process.stderr.write("[memlin] Conflicting native session identifiers. Session checkpoint withheld.\n");
+    return { status: "skipped", reason: "binding_mismatch", ...gate ? { decisionEmitted: true } : {} };
+  }
   if (opts.delegated || isDelegatedHook(payload)) {
     return { status: "skipped", reason: "delegated_turn", ...gate ? { decisionEmitted: true } : {} };
   }
@@ -44317,13 +45425,26 @@ async function handleStop(payload, opts, {
             return { status: "unconfirmed", reason: "checkpoint_scope_changed", stage: "gap" };
           }
         }
+        const floor = await sampleCaptureFloor(payload.transcript_path ?? null);
+        const completed = host === "codex" && ctx?.workspaceBound && ctx.workspaceRoot && !ctx.privateSession && !ctx.readOnlySession && routing2?.confirmedRoute && routing2.projectId && !routing2.lookupFailed && routing2.hazard === "none" && payload.transcript_path && payload.turn_id && payload.last_assistant_message && floor.bytes && floor.sha256 && await primaryCodexCompletion(
+          opts.nativeCodexStop,
+          stopSessionId,
+          cwd,
+          payload.transcript_path,
+          payload.turn_id,
+          payload.last_assistant_message
+        ).catch(() => false) ? { turnId: payload.turn_id, bytes: floor.bytes, sha256: floor.sha256 } : void 0;
         await recordCaptureGap(
           gapScope(host, stopSessionId, cwd, config2, routing2, {
             workspaceRoot: ctx?.workspaceRoot ?? null,
             transcriptPath: payload.transcript_path
           }),
-          () => sampleCaptureFloor(payload.transcript_path ?? null),
-          sessionIdFromTranscriptPath(payload.transcript_path)
+          async () => floor,
+          sessionIdFromTranscriptPath(payload.transcript_path),
+          false,
+          void 0,
+          void 0,
+          completed
         );
       }
     }
@@ -44502,7 +45623,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.1.94";
+  const version3 = "0.1.95";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -44537,13 +45658,13 @@ import { createHash as createHash15 } from "node:crypto";
 import { constants as constants8, promises as fs23 } from "node:fs";
 
 // apps/antigravity-plugin/src/hooks/session.ts
-import path33 from "node:path";
+import path34 from "node:path";
 import os23 from "node:os";
 function isNativeInvocation(input) {
   return "hookEventName" in input || "lastUserInput" in input || "rootConversationId" in input || "initialNumSteps" in input || [input.transcriptPath, input.transcript_path, input.transcript].some((file2) => typeof file2 === "string" && antigravityTranscriptId(file2) !== void 0);
 }
 function brainLog(id) {
-  return path33.join(os23.homedir(), ".gemini", "antigravity", "brain", id, ".system_generated", "logs", "transcript.jsonl");
+  return path34.join(os23.homedir(), ".gemini", "antigravity", "brain", id, ".system_generated", "logs", "transcript.jsonl");
 }
 function nativePath(file2, id) {
   if (typeof file2 !== "string") return void 0;
@@ -44568,11 +45689,11 @@ function initAntigravitySession(input) {
   const sessionId = ids[0] ?? sessionIdFromTranscriptPath(transcriptPath);
   if (sessionId) process.env.MEMLIN_SESSION_ID = sessionId;
   else delete process.env.MEMLIN_SESSION_ID;
-  const root = Array.isArray(input?.workspacePaths) ? input.workspacePaths[0] : null;
+  const root2 = Array.isArray(input?.workspacePaths) ? input.workspacePaths[0] : null;
   return {
     sessionId,
     transcriptPath,
-    cwd: typeof root === "string" && root || typeof input?.cwd === "string" && input.cwd || process.cwd(),
+    cwd: typeof root2 === "string" && root2 || typeof input?.cwd === "string" && input.cwd || process.cwd(),
     aliasSessionIds: ids.slice(1),
     hasGap: () => hasCaptureGap("antigravity", sessionId) || ids.some((id) => id !== sessionId && hasCaptureGap("antigravity", id))
   };
@@ -44580,7 +45701,7 @@ function initAntigravitySession(input) {
 
 // apps/antigravity-plugin/src/hook-io.ts
 import os24 from "node:os";
-import path34 from "node:path";
+import path35 from "node:path";
 var MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 function readHookInput() {
   return new Promise((resolve) => {
