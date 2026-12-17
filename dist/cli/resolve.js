@@ -9504,10 +9504,15 @@ function isWholeConstraint(message) {
   const label = OWNER_LABEL.exec(message);
   return !!label && label[1].toLowerCase().startsWith("correction") && isRestrictionBody(message.slice(label[0].length)) && !redactSecretShapes(message).changed;
 }
-function restrictionThenReference(body) {
-  const clauses = body.split(/(?<=[.!]) +/);
-  const last = clauses.pop();
-  return clauses.length > 0 && isReferenceOnlyTurn(last) && clauses.every((c) => RESTRICTION.test(c));
+function isConstrainedReferenceTurn(message) {
+  const clauses = message.trim().split(/(?<=[.!?])\s+/);
+  let constraint = false, reference = false;
+  for (const clause of clauses) {
+    if (isWholeConstraint(clause)) constraint = true;
+    else if (needsSessionRecall(clause)) reference = true;
+    else return false;
+  }
+  return constraint && reference;
 }
 function isSessionConstraintTurn(message) {
   return isWholeConstraint(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
@@ -9515,7 +9520,7 @@ function isSessionConstraintTurn(message) {
 function isDependentOwnerTurn(message) {
   const text2 = message.trim();
   const body = text2.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
-  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || needsSessionRecall(body);
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || isConstrainedReferenceTurn(body) || needsSessionRecall(body);
 }
 function hasConfirmedObjective(previous) {
   return !!previous?.objective && !previous.uncertain && !previous.pending_overflow && !previous.pending_messages.length;
@@ -9848,7 +9853,7 @@ var init_session_context = __esm({
     }).strict();
     OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
     WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
-    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|(?:production )?writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
     SPEAKER = /^[*_]{0,2}(assistant|agent|claude|codex|chatgpt|system|developer|tool|user|human|owner|you)[*_]{0,2}\s*[:：]/i;
     PLAN = /\bI(?:['’]ll| will|(?:['’]m| am) (?:now )?(?:going to|moving|checking|reviewing|looking|implementing|updating|adding|running|testing|changing|fixing|switching|using|building|tracing))\b/i;
     REPORTED = /\b(?:assistant|agent|claude|codex|chatgpt|you)\s+(?:said|wrote|replied|responded|answered)\b/i;
@@ -9857,6 +9862,9 @@ var init_session_context = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
+function needsSessionRecall2(task) {
+  return needsSessionRecall(task) || isConstrainedReferenceTurn(task);
+}
 function namedRuleChange(text2) {
   return text2.slice(0, 16e3).split(/[!?\n]|\.\s+/).some((part) => {
     if (!CHANGE.test(part) && !/\b(?:raise|lower|increase|decrease|grant|make an exception)\b/i.test(part))
@@ -9879,7 +9887,7 @@ function sharedRule(text2) {
 function requestsNoToolUse(task, checkpoint) {
   const restriction = /\b(?:no (?:external )?(?:tools?|lookups?|search(?:es)?)|(?:do not|don['’]t|never) (?:search|look (?:(?:anything|it|that|this) )?up|(?:use|call|invoke|run) (?:any )?(?:external )?tools?)|without (?:using )?(?:any )?tools?)\b/i;
   if (restriction.test(task)) return true;
-  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task) || task.trim() !== "" && isDependentOwnerTurn(task);
+  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall2(task) || task.trim() !== "" && isDependentOwnerTurn(task);
   if (!checkpoint || !followUp || isCancelledCheckpoint(checkpoint) || isUnconfirmedCheckpoint(checkpoint)) return false;
   return restriction.test(confirmedOwnerQuotes(checkpoint));
 }
@@ -9904,7 +9912,7 @@ function confirmedOwnerQuotes(checkpoint) {
 }
 function projectScopeGuidance(task, checkpoint, compact = false, records) {
   if (records?.required_core_status?.complete === false) return "";
-  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task);
+  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall2(task);
   if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) return "";
   const saved = checkpoint && !isUnconfirmedCheckpoint(checkpoint) ? confirmedOwnerQuotes(checkpoint) : "";
   const topic = recovering ? saved : task;
@@ -10004,7 +10012,7 @@ function isUnconfirmedCheckpoint(checkpoint) {
 }
 function sessionProgressGuidance(task, checkpoint, compact = false, records) {
   const lifecycle = task === CONVERSATION_RECOVERY_TASK;
-  const recovering = lifecycle || needsSessionRecall(task) || !checkpoint && task.trim() !== "" && isDependentOwnerTurn(task);
+  const recovering = lifecycle || needsSessionRecall2(task) || !checkpoint && task.trim() !== "" && isDependentOwnerTurn(task);
   if (isSessionCancellation(task)) {
     return "Stop the current task. Do not follow an earlier plan or suggest replacement work. Report any unconfirmed effects. This grants no approval.";
   }
@@ -10020,7 +10028,7 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     return scope;
   }
   if (checkpoint && isCancelledCheckpoint(checkpoint)) {
-    return recovering ? "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval." : [
+    return lifecycle || needsSessionRecall(task) ? "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval." : [
       scope,
       "Current explicit user changes win. The previous task ended. Do not resume it from saved context or assume new approval."
     ].filter(Boolean).join(" ");
@@ -30885,7 +30893,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.95";
+  cachedAgentVersion = "0.1.96";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -39471,7 +39479,7 @@ function plainRequest(prompt) {
   if (!prompt || prompt.length > 4096 || prompt !== prompt.trim() || /^[/$]/.test(prompt) || /[<>\x00-\x1f\u2028\u2029]/u.test(prompt) || prompt === CONVERSATION_RECOVERY_TASK || parsePrivateCommand(prompt) || containsConversationEvidence(prompt) || redactSecretShapes(prompt).redacted !== prompt) return false;
   const body = prompt.replace(/^(?:new objective|objective|new task|task|goal):\s*/i, "");
   const request = body.replace(/\s+/gu, " ").replace(/^(?:(?:can|could|would|will) you )?(?:please )?(?:just )?/i, "").replace(/\s+please[.!?]*$/i, "");
-  return !isDependentOwnerTurn(request) && !isSessionCancellation(request) && !needsSessionRecall(request) && !/^(?:yes|ok(?:ay)?|continue|resume|proceed|status|keep going|go ahead|stop|cancel|approve[ds]?|do it|try again|go on|thanks?|thank you|the rest|all of (?:it|them|that|this))\b/i.test(request) && !/^(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we)|how (?:is it|are we)|is (?:it|this|that)|are (?:we|you))\b/i.test(request) && !/^(?:fix|deploy|ship|merge|review|test|release|run|update|change|finish|check|do) (?:it|that|this|them|everything|the same|the rest|all(?= of\b|[.!?]*$| now\b))\b/i.test(request) && (request.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2;
+  return !isDependentOwnerTurn(request) && !isSessionCancellation(request) && !needsSessionRecall2(request) && !/^(?:yes|ok(?:ay)?|continue|resume|proceed|status|keep going|go ahead|stop|cancel|approve[ds]?|do it|try again|go on|thanks?|thank you|the rest|all of (?:it|them|that|this))\b/i.test(request) && !/^(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we)|how (?:is it|are we)|is (?:it|this|that)|are (?:we|you))\b/i.test(request) && !/^(?:fix|deploy|ship|merge|review|test|release|run|update|change|finish|check|do) (?:it|that|this|them|everything|the same|the rest|all(?= of\b|[.!?]*$| now\b))\b/i.test(request) && (request.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2;
 }
 
 // packages/plugin-core/src/continuity.ts
@@ -41468,7 +41476,7 @@ function compileBundle(result, parsedTask, agent, options2 = {}) {
   const stopping = isSessionCancellation(parsedTask);
   const cancelled = checkpoint && isCancelledCheckpoint(checkpoint);
   const protectedContext = result.context_policy === "reference_only" || result.bundle.required_core_status?.complete === false || checkpoint && isUnconfirmedCheckpoint(checkpoint);
-  const recovering = stopping || cancelled || protectedContext || parsedTask === CONVERSATION_RECOVERY_TASK || !checkpoint && parsedTask.trim() !== "" && isDependentOwnerTurn(parsedTask) || needsSessionRecall(parsedTask);
+  const recovering = stopping || cancelled || protectedContext || parsedTask === CONVERSATION_RECOVERY_TASK || !checkpoint && parsedTask.trim() !== "" && isDependentOwnerTurn(parsedTask) || needsSessionRecall2(parsedTask);
   const b = recovering && (!checkpoint || cancelled || stopping) ? { ...result.bundle, brand_guidelines: null } : result.bundle;
   const progressGuidance = guidanceForHost(
     agent,
@@ -42178,7 +42186,7 @@ function compileClaudeHookBundle(result, task, frameBytes) {
 }
 function compileCodexHookBundle(result, task, verifiedSession = false) {
   const scopedRecovery = verifiedSession && Boolean(
-    result.bundle.session_working?.length || needsSessionRecall(task) || task.trim() !== "" && isDependentOwnerTurn(task) || task === CONVERSATION_RECOVERY_TASK
+    result.bundle.session_working?.length || needsSessionRecall2(task) || task.trim() !== "" && isDependentOwnerTurn(task) || task === CONVERSATION_RECOVERY_TASK
   );
   const budget = scopedRecovery ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES - Buffer.byteLength(buildInlineDeliveryEnvelope({ rendered: "" })) : CODEX_ADDITIONAL_CONTEXT_MAX_BYTES - Buffer.byteLength(compactInlineEnvelope(""));
   const mandatoryBudget = scopedRecovery ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES - Buffer.byteLength(compactInlineEnvelope("")) : budget;
@@ -42979,7 +42987,7 @@ async function main() {
     const rendered = unambiguousProject && !level && !clipped ? compileCheckpointProjectGuidance(result, host, "checkpoint_unanchored") : null;
     return incomplete(rendered ? { rendered, kind: "project_only", access } : null);
   }
-  const title = protectedRead ? !clipped && needsSessionRecall(parsed.task) ? CONVERSATION_RECOVERY_TASK : "Protected read" : renderTask;
+  const title = protectedRead ? !clipped && needsSessionRecall2(parsed.task) ? CONVERSATION_RECOVERY_TASK : "Protected read" : renderTask;
   if (clipped || checkpointHook && level)
     result = { ...result, context_policy: "reference_only" };
   const hookRender = hookOutFile && host === "claude-code" ? compileClaudeHookBundle(
