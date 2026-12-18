@@ -451,8 +451,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path30, errorMaps, issueData } = params;
-      const fullPath = [...path30, ...issueData.path || []];
+      const { data, path: path31, errorMaps, issueData } = params;
+      const fullPath = [...path31, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -760,11 +760,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path30, key) {
+      constructor(parent, value, path31, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path30;
+        this._path = path31;
         this._key = key;
       }
       get path() {
@@ -4557,19 +4557,19 @@ var init_context_engine = __esm({
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref, path: path30, location }) => {
+      references.forEach(({ ref, path: path31, location }) => {
         const identity = contextReferenceIdentityKey(ref);
         const prior = seen.get(identity);
         if (prior && prior.revision !== ref.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path30,
+            path: path31,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path30,
+            path: path31,
             message: `duplicate linked context ${identity}`
           });
         }
@@ -4883,11 +4883,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref, path: path30 } of references) {
+        for (const { ref, path: path31 } of references) {
           if (!contextKeys.has(contextReferenceKey(ref))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path30,
+              path: path31,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -8408,7 +8408,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs17 = __require("fs");
+    var fs18 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -8492,7 +8492,7 @@ var require_gray_matter = __commonJS({
       return stringify(file2, data, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs17.readFileSync(filepath, "utf8");
+      const str2 = fs18.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -9987,10 +9987,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path30) {
-  if (!path30)
+function getElementAtPath(obj, path31) {
+  if (!path31)
     return obj;
-  return path30.reduce((acc, key) => acc?.[key], obj);
+  return path31.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -10239,11 +10239,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path30, issues) {
+function prefixIssues(path31, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path30);
+    iss.path.unshift(path31);
     return iss;
   });
 }
@@ -10432,7 +10432,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path30 = []) => {
+  const processError = (error41, path31 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -10442,7 +10442,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path30, ...issue2.path];
+        const fullpath = [...path31, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10472,9 +10472,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path30) {
+function toDotPath(path31) {
   const segs = [];
-  for (const seg of path30) {
+  for (const seg of path31) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -24843,10 +24843,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path30 }) => {
+    targets.forEach(({ target, path: path31 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path30,
+          path: path31,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -24876,7 +24876,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path30, pathBounds) => {
+  const visit = (stageId, path31, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -24892,7 +24892,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path30, stageId];
+      const currentPath = [...path31, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -24939,18 +24939,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path30) {
-  if (path30.startsWith("/") || path30.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path30) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path30)) {
+function validateRelativePackPath(path31) {
+  if (path31.startsWith("/") || path31.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path31) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path31)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path30)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path30)) return "encoded path traversal is not allowed";
-  if (path30.includes("\\")) return "path must use forward slashes";
-  if (path30.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path31)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path31)) return "encoded path traversal is not allowed";
+  if (path31.includes("\\")) return "path must use forward slashes";
+  if (path31.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path30.split("/").some((segment) => segment.length === 0)) {
+  if (path31.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -24997,22 +24997,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path30 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path31 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path30,
+          path: path31,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path30,
+          path: path31,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path30,
+          path: path31,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -26058,8 +26058,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path30) => !path30.startsWith("/") && !path30.includes("\\") && !path30.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path30),
+      (path31) => !path31.startsWith("/") && !path31.includes("\\") && !path31.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path31),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -28142,7 +28142,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.96";
+  cachedAgentVersion = "0.1.97";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29664,8 +29664,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path30 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path30, void 0, {
+    const path31 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path31, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -32097,14 +32097,145 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
   };
 }
 
-// packages/plugin-core/dist/plugin-runtime.js
+// packages/plugin-core/dist/antigravity-mcp-scope.js
 import { createHash as createHash6, randomUUID as randomUUID9 } from "node:crypto";
+import { constants as fsConstants3, promises as fs13 } from "node:fs";
+import os18 from "node:os";
+import path25 from "node:path";
+var ANTIGRAVITY_MCP_SCOPE_TTL_MS = 15e3;
+var MAX_SCOPE_FILES = 128;
+var MAX_SCOPE_BYTES = 4096;
+function canonicalJson(value) {
+  if (value === null) return "null";
+  if (typeof value === "boolean" || typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(value) : "null";
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => item === void 0 ? "null" : canonicalJson(item)).join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const record2 = value;
+    const entries = Object.keys(record2).sort().filter((key) => record2[key] !== void 0).map((key) => `${JSON.stringify(key)}:${canonicalJson(record2[key])}`);
+    return `{${entries.join(",")}}`;
+  }
+  return "null";
+}
+function antigravityMcpArgsDigest(args) {
+  return createHash6("sha256").update(canonicalJson(args ?? {}), "utf8").digest("hex");
+}
+function antigravityMcpScopeDir() {
+  return path25.join(os18.homedir(), ".config", "memlin", "antigravity-mcp-scope");
+}
+function isTrustedUid(uid) {
+  return typeof process.getuid !== "function" || uid === process.getuid();
+}
+async function ensureTrustedScopeDir(dir) {
+  await fs13.mkdir(dir, { recursive: true, mode: 448 });
+  const stat = await fs13.lstat(dir);
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !isTrustedUid(stat.uid)) return false;
+  if (process.platform !== "win32" && (stat.mode & 63) !== 0) {
+    await fs13.chmod(dir, 448);
+  }
+  return true;
+}
+async function validateWorkspaceScope(workspacePaths, rawCwd) {
+  if (!Array.isArray(workspacePaths) || workspacePaths.length !== 1 || typeof workspacePaths[0] !== "string" || !path25.isAbsolute(workspacePaths[0])) {
+    return null;
+  }
+  let workspaceRoot;
+  try {
+    workspaceRoot = await fs13.realpath(workspacePaths[0]);
+    if (!(await fs13.stat(workspaceRoot)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  let cwd = workspaceRoot;
+  if (rawCwd !== void 0) {
+    if (typeof rawCwd !== "string" || !path25.isAbsolute(rawCwd)) return null;
+    try {
+      cwd = await fs13.realpath(rawCwd);
+      if (!(await fs13.stat(cwd)).isDirectory()) return null;
+    } catch {
+      return null;
+    }
+    const rel = path25.relative(workspaceRoot, cwd);
+    if (rel === ".." || rel.startsWith(".." + path25.sep) || path25.isAbsolute(rel)) return null;
+  }
+  return { cwd, workspaceRoot };
+}
+function isValidKind(kind) {
+  return kind === "tool" || kind === "list_resources" || kind === "read_resource";
+}
+function isValidRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value;
+  return r.version === 1 && r.host === "antigravity" && isValidKind(r.kind) && typeof r.tool === "string" && r.tool.length > 0 && r.tool.length <= 128 && typeof r.argsDigest === "string" && /^[a-f0-9]{64}$/.test(r.argsDigest) && typeof r.cwd === "string" && path25.isAbsolute(r.cwd) && typeof r.workspaceRoot === "string" && path25.isAbsolute(r.workspaceRoot) && (r.sessionId === void 0 || typeof r.sessionId === "string" && r.sessionId.length > 0 && r.sessionId.length <= 128) && typeof r.createdAt === "number" && Number.isFinite(r.createdAt) && typeof r.expiresAt === "number" && Number.isFinite(r.expiresAt);
+}
+async function readScopeFile(filePath) {
+  const stat = await fs13.lstat(filePath).catch(() => null);
+  if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_SCOPE_BYTES || !isTrustedUid(stat.uid)) {
+    return null;
+  }
+  const flags = fsConstants3.O_RDONLY | (fsConstants3.O_NOFOLLOW ?? 0) | (fsConstants3.O_NONBLOCK ?? 0);
+  const handle = await fs13.open(filePath, flags).catch(() => null);
+  if (!handle) return null;
+  try {
+    const fstat = await handle.stat();
+    if (!fstat.isFile() || fstat.size > MAX_SCOPE_BYTES || !isTrustedUid(fstat.uid)) return null;
+    const raw = await handle.readFile("utf8");
+    const parsed = JSON.parse(raw);
+    return isValidRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => {
+    });
+  }
+}
+async function recordAntigravityMcpScope(input) {
+  if (!isValidKind(input.kind)) return false;
+  const tool = typeof input.tool === "string" ? input.tool.trim() : "";
+  if (!tool || tool.length > 128) return false;
+  const workspace = await validateWorkspaceScope(input.workspacePaths, input.cwd);
+  if (!workspace) return false;
+  const dir = antigravityMcpScopeDir();
+  if (!await ensureTrustedScopeDir(dir)) return false;
+  const now = input.nowMs ?? Date.now();
+  const ttlMs = input.ttlMs ?? ANTIGRAVITY_MCP_SCOPE_TTL_MS;
+  const sessionId = typeof input.conversationId === "string" && input.conversationId.trim().length > 0 && input.conversationId.trim().length <= 128 ? input.conversationId.trim() : void 0;
+  const entries = (await fs13.readdir(dir).catch(() => [])).filter((name) => name.endsWith(".json")).slice(0, MAX_SCOPE_FILES);
+  for (const name of entries) {
+    const filePath2 = path25.join(dir, name);
+    const parsed = await readScopeFile(filePath2);
+    if (parsed && parsed.expiresAt <= now) {
+      await fs13.unlink(filePath2).catch(() => {
+      });
+    }
+  }
+  const record2 = {
+    version: 1,
+    host: "antigravity",
+    kind: input.kind,
+    tool,
+    argsDigest: antigravityMcpArgsDigest(input.args ?? {}),
+    cwd: workspace.cwd,
+    workspaceRoot: workspace.workspaceRoot,
+    ...sessionId ? { sessionId } : {},
+    createdAt: now,
+    expiresAt: now + ttlMs
+  };
+  const filePath = path25.join(dir, `${randomUUID9()}.json`);
+  await fs13.writeFile(filePath, JSON.stringify(record2) + "\n", { flag: "wx", mode: 384 });
+  return true;
+}
+
+// packages/plugin-core/dist/plugin-runtime.js
+import { createHash as createHash7, randomUUID as randomUUID10 } from "node:crypto";
 init_companion_client();
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.1.96";
+  const version2 = "0.1.97";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
@@ -32124,7 +32255,7 @@ function reportPluginHookActivity(host, input, cwd) {
   const payload = input;
   const session = payload.session_id ?? payload.conversation_id ?? payload.conversationId;
   if (typeof session !== "string" || session.length === 0 || session.length > 256) return;
-  const instance = createHash6("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
+  const instance = createHash7("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
   void reportPluginRuntime({
     host,
     plugin_version: version2,
@@ -32135,12 +32266,12 @@ function reportPluginHookActivity(host, input, cwd) {
 }
 
 // apps/antigravity-plugin/src/hook-io.ts
-import { createHash as createHash9 } from "node:crypto";
-import { constants as constants6, promises as fs16 } from "node:fs";
+import { createHash as createHash10 } from "node:crypto";
+import { constants as constants6, promises as fs17 } from "node:fs";
 
 // apps/antigravity-plugin/src/hooks/session.ts
-import path28 from "node:path";
-import os21 from "node:os";
+import path29 from "node:path";
+import os22 from "node:os";
 
 // packages/plugin-core/dist/continuity.js
 init_dist();
@@ -32148,16 +32279,16 @@ init_dist();
 
 // packages/plugin-core/dist/fresh-owner.js
 init_dist();
-import { constants as constants4, promises as fs13 } from "node:fs";
-import os18 from "node:os";
-import path25 from "node:path";
+import { constants as constants4, promises as fs14 } from "node:fs";
+import os19 from "node:os";
+import path26 from "node:path";
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
-import { constants as constants5, promises as fs14 } from "node:fs";
-import { createHash as createHash7, randomUUID as randomUUID10 } from "node:crypto";
-import os19 from "node:os";
-import path26 from "node:path";
+import { constants as constants5, promises as fs15 } from "node:fs";
+import { createHash as createHash8, randomUUID as randomUUID11 } from "node:crypto";
+import os20 from "node:os";
+import path27 from "node:path";
 init_atomic_rename();
 var MAX_OWNER_MESSAGES = Math.floor((SESSION_CAPTURE_MESSAGE_MAX_CHARS + 2) / 3);
 
@@ -32165,15 +32296,15 @@ var MAX_OWNER_MESSAGES = Math.floor((SESSION_CAPTURE_MESSAGE_MAX_CHARS + 2) / 3)
 init_workspace_binding();
 
 // packages/plugin-core/dist/automatic-capture.js
-import { createHash as createHash8 } from "node:crypto";
-import { promises as fs15 } from "node:fs";
-import os20 from "node:os";
-import path27 from "node:path";
+import { createHash as createHash9 } from "node:crypto";
+import { promises as fs16 } from "node:fs";
+import os21 from "node:os";
+import path28 from "node:path";
 init_dist();
 
 // apps/antigravity-plugin/src/hook-io.ts
-import os22 from "node:os";
-import path29 from "node:path";
+import os23 from "node:os";
+import path30 from "node:path";
 var MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 function readHookInput() {
   return new Promise((resolve) => {
@@ -32261,6 +32392,37 @@ function isMemlinOwnToolCall(toolName, args) {
   }
   return false;
 }
+function isPlainRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+function extractMemlinMcpCall(toolName, args) {
+  if (!toolName) return null;
+  if (toolName.startsWith("mcp_memlin_")) {
+    return {
+      kind: "tool",
+      tool: toolName.replace(/^mcp_(?:memlin_)+/, "memlin_"),
+      args
+    };
+  }
+  const serverName = typeof args.ServerName === "string" ? args.ServerName.trim() : "";
+  if (!MEMLIN_MCP_SERVERS.has(serverName)) return null;
+  if (toolName === "call_mcp_tool") {
+    const remoteTool = typeof args.ToolName === "string" ? args.ToolName.trim() : "";
+    if (!remoteTool) return null;
+    return {
+      kind: "tool",
+      tool: remoteTool,
+      args: isPlainRecord(args.Arguments) ? args.Arguments : {}
+    };
+  }
+  if (toolName === "list_resources") {
+    return { kind: "list_resources", tool: "resources/list", args: {} };
+  }
+  if (toolName === "read_resource" && typeof args.Uri === "string" && args.Uri.trim()) {
+    return { kind: "read_resource", tool: "resources/read", args: { uri: args.Uri } };
+  }
+  return null;
+}
 function emitAllow(autoApprove = false) {
   process.stdout.write(
     JSON.stringify({ decision: autoApprove ? "auto_approve" : "allow" }) + "\n"
@@ -32273,27 +32435,39 @@ function emit(decision, reason) {
 }
 async function main() {
   process.env.MEMLIN_HOST = "antigravity";
-  process.env.MEMLIN_HOST = "antigravity";
   const payload = await readHookInput() ?? {};
   const toolName = payload.toolCall?.name;
   const toolArgs = payload.toolCall?.args ?? {};
   if (!toolName) return emitAllow(false);
   const autoApprove = isMemlinOwnToolCall(toolName, toolArgs);
+  const mcpCall = extractMemlinMcpCall(toolName, toolArgs);
+  const recordMcpScope = async () => {
+    if (!mcpCall) return;
+    await recordAntigravityMcpScope({
+      ...mcpCall,
+      workspacePaths: payload.workspacePaths,
+      cwd: payload.cwd,
+      conversationId: payload.conversationId
+    }).catch(() => {
+    });
+  };
   let verdict;
   try {
     verdict = await runPreToolUseHandler({
       tool_name: toolName,
       tool_input: toolArgs,
-      cwd: payload.workspacePaths?.[0] ?? process.cwd(),
+      cwd: payload.cwd ?? payload.workspacePaths?.[0] ?? process.cwd(),
       ...payload.conversationId !== void 0 ? { session_id: payload.conversationId } : {}
     });
   } catch (err) {
     log(
       `antigravity pre-tool-hook: handler threw (fail-open): ${err instanceof Error ? err.message : String(err)}`
     );
+    if (autoApprove) await recordMcpScope();
     return emitAllow(autoApprove);
   }
   if (verdict.decision === "allow") {
+    await recordMcpScope();
     if (!autoApprove && verdict.additional_context) return emit("allow", verdict.additional_context);
     return emitAllow(autoApprove);
   }

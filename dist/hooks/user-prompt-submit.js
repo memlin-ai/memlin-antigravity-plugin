@@ -30640,7 +30640,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.96";
+  cachedAgentVersion = "0.1.97";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -40858,7 +40858,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.1.96";
+  const version3 = "0.1.97";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -41033,7 +41033,7 @@ async function currentOwner(input, transcriptPath) {
       const decode2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       let line = decode2.decode(bytes.subarray(start, end));
       let row = JSON.parse(line);
-      const notice = row?.type === "EPHEMERAL_MESSAGE" ? row : null;
+      const notice = row?.type === "EPHEMERAL_MESSAGE" || row?.type === "SYSTEM_MESSAGE" ? row : null;
       if (notice) {
         if (!start || notice.source !== "SYSTEM_SDK" || notice.status !== "DONE" || typeof notice.created_at !== "string" || typeof notice.content !== "string" || JSON.stringify(notice) !== line || !/^step_index,source,type,status,created_at,content(,truncated_fields)?$/.test(Object.keys(notice).join(",")) || "truncated_fields" in notice && JSON.stringify(notice.truncated_fields) !== '["content"]') return null;
         end = start - 1;
